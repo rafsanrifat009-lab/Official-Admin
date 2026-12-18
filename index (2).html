@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROX Admin — মালিকের কন্ট্রোল</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #160a2e; color: #f3efff; min-height: 100vh; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 16px; }
+  header.hero { background: linear-gradient(135deg, #7c3aed, #db2777 70%, #f59e0b);
+    border-radius: 20px; padding: 22px 20px; margin-bottom: 16px; }
+  header.hero h1 { font-size: 26px; margin: 4px 0 6px; }
+  header.hero .kicker { color: #ffe08a; font-weight: 700; font-size: 14px; }
+  header.hero p { color: #f5e9ff; font-size: 14px; line-height: 1.5; }
+  .card { background: #241245; border: 1px solid #3b2566; border-radius: 16px;
+    padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 17px; margin-bottom: 10px; }
+  .muted { color: #b9a8d9; font-size: 13px; line-height: 1.55; }
+  button { background: #ff4d8d; color: #fff; border: 0; border-radius: 12px;
+    padding: 11px 16px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  button:active { opacity: .85; }
+  button.ghost { background: #32205e; color: #f3efff; }
+  button.danger { background: #dc2626; }
+  button.small { padding: 7px 11px; font-size: 13px; border-radius: 9px; }
+  button:disabled { opacity: .45; cursor: default; }
+  input, select { background: #160a2e; color: #f3efff; border: 1px solid #4a3280;
+    border-radius: 10px; padding: 10px 12px; font-size: 15px; width: 100%; }
+  input[type=color] { padding: 2px; height: 42px; }
+  label { display: block; font-size: 13px; color: #b9a8d9; margin: 10px 0 5px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1 1 auto; }
+  .row .narrow { flex: 0 0 auto; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .stat { background: #32205e; border-radius: 14px; padding: 14px; text-align: center; }
+  .stat b { display: block; font-size: 24px; color: #ffc94d; }
+  .stat span { font-size: 12px; color: #b9a8d9; }
+  .user { display: flex; gap: 12px; align-items: center; padding: 12px;
+    border: 1px solid #3b2566; border-radius: 14px; margin-bottom: 10px;
+    background: #1d0f3d; cursor: pointer; }
+  .user.sel { border-color: #ff4d8d; }
+  .user img, .avatar-fallback { width: 48px; height: 48px; border-radius: 50%;
+    object-fit: cover; background: #32205e; flex: 0 0 auto; }
+  .avatar-fallback { display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 800; color: #ffc94d; }
+  .user .info { flex: 1; min-width: 0; }
+  .user .name { font-weight: 700; font-size: 15px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .user .sub { font-size: 12px; color: #b9a8d9; margin-top: 2px; line-height: 1.5; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 20px;
+    padding: 2px 8px; margin-right: 4px; background: #32205e; color: #d9ccff; }
+  .badge.ban { background: #7f1d1d; color: #fecaca; }
+  .badge.res { background: #14532d; color: #bbf7d0; }
+  .badge.off { background: #713f12; color: #fde68a; }
+  .badge.overdue { background: #dc2626; color: #fff; }
+  .badge.ok { background: #14532d; color: #bbf7d0; }
+  .badge.diamond { background: #164e63; color: #a5f3fc; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .tabs button { background: #32205e; color: #d9ccff; padding: 8px 14px;
+    font-size: 13px; border-radius: 20px; }
+  .tabs button.active { background: #ff4d8d; color: #fff; }
+  .diamond-req { border: 1px solid #3b2566; border-radius: 14px; padding: 12px;
+    margin-bottom: 10px; background: #1d0f3d; }
+  .diamond-req.overdue { border-color: #dc2626; }
+  .diamond-req .top { display: flex; gap: 10px; align-items: flex-start;
+    justify-content: space-between; flex-wrap: wrap; }
+  .diamond-req .who { font-weight: 700; font-size: 15px; }
+  .diamond-req .amount { font-size: 20px; font-weight: 800; color: #67e8f9;
+    white-space: nowrap; }
+  .diamond-req .meta { font-size: 12px; color: #b9a8d9; line-height: 1.6;
+    margin-top: 4px; word-break: break-word; }
+  .diamond-req .pay { font-size: 13px; line-height: 1.55; margin-top: 8px;
+    background: #160a2e; border: 1px solid #32205e; border-radius: 10px;
+    padding: 8px 10px; word-break: break-word; }
+  .diamond-req .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .diamond-req .actions button { flex: 1 1 160px; }
+  .toast { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 50;
+    background: #14532d; color: #ecfdf5; border-radius: 14px; padding: 14px 16px;
+    font-size: 14px; font-weight: 600; display: none; max-width: 640px; margin: 0 auto;
+    box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .toast.err { background: #7f1d1d; color: #fef2f2; }
+  .audit { font-size: 12px; color: #b9a8d9; line-height: 1.7; word-break: break-word; }
+  .audit div { border-bottom: 1px solid #32205e; padding: 6px 0; }
+  details summary { cursor: pointer; font-weight: 700; font-size: 14px; padding: 4px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+  .hidden { display: none !important; }
+  code { background: #160a2e; padding: 2px 6px; border-radius: 6px; font-size: 12px;
+    word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="kicker">👑 ROX অফিসিয়াল অ্যাডমিন</div>
+    <h1>মালিকের কন্ট্রোল</h1>
+    <p>ডায়মন্ড, রিসেলার, কয়েন, ব্যবহারকারী আর ব্যান — সব লাইভ সার্ভার থেকে। ঢুকতে শুধু Gmail লাগবে, কোনো পাসওয়ার্ড নেই।</p>
+  </header>
+
+  <!-- লগইন -->
+  <section id="loginView" class="card">
+    <h2>Gmail দিয়ে লগইন করুন</h2>
+    <p class="muted">শুধু যাদের অ্যাডমিন ভূমিকা (মালিক / অ্যাডমিন / মডারেটর / সাপোর্ট) আছে, তারাই ভেতরে ঢুকতে পারবেন।</p>
+    <div style="height:14px"></div>
+    <button id="loginBtn" style="width:100%">Gmail দিয়ে লগইন করুন</button>
+    <div style="height:14px"></div>
+    <details>
+      <summary>লগইন আটকালে কী করবেন?</summary>
+      <p class="muted" style="margin-top:8px">
+        লগইনের পর যদি এই পেজে ফিরে না আসে বা ভুল দেখায়, তাহলে Supabase ড্যাশবোর্ডে
+        <b>Authentication → URL Configuration → Redirect URLs</b>-এ এই পেজের ঠিকানাটা যোগ করতে হবে:<br>
+        <code id="pageUrl"></code><br>
+        GitHub Pages-এ বসালে ঠিকানাটা হবে অনেকটা
+        <code>https://&lt;আপনার-নাম&gt;.github.io/&lt;রিপো&gt;/</code> — ঠিক যে লিংকে পেজটা খুলছেন, সেটাই যোগ করবেন।
+      </p>
+    </details>
+  </section>
+
+  <!-- প্রবেশ বন্ধ -->
+  <section id="deniedView" class="card hidden">
+    <h2>⛔ প্রবেশ বন্ধ</h2>
+    <p class="muted">এই Gmail-এর কোনো অ্যাডমিন ভূমিকা নেই, তাই ভেতরে ঢোকা যাবে না। মালিককে বলুন ভূমিকা দিতে।</p>
+    <div style="height:12px"></div>
+    <button class="ghost" onclick="logout()">অন্য Gmail দিয়ে চেষ্টা করুন</button>
+  </section>
+
+  <!-- মূল পর্দা -->
+  <main id="mainView" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div>
+          <h2 style="margin:0">স্বাগতম</h2>
+          <p class="muted" id="roleLine"></p>
+        </div>
+        <button class="ghost narrow" onclick="logout()">লগআউট</button>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>পরিসংখ্যান</h2>
+      <div class="stats">
+        <div class="stat"><b id="stUsers">–</b><span>মোট ব্যবহারকারী</span></div>
+        <div class="stat"><b id="stRooms">–</b><span>চলমান রুম</span></div>
+        <div class="stat"><b id="stResellers">–</b><span>সক্রিয় রিসেলার</span></div>
+        <div class="stat"><b id="stOrders">–</b><span>রিচার্জ অর্ডার</span></div>
+      </div>
+    </section>
+
+
+    <section class="card" id="diamondCard">
+      <div class="row">
+        <div>
+          <h2 style="margin:0">💎 ডায়মন্ড</h2>
+          <p class="muted">ইউজারদের ডায়মন্ড বদলানোর অনুরোধ। পেমেন্ট মাধ্যম শুধু ওই অনুরোধের সারিতেই দেখা যাবে।</p>
+        </div>
+        <button class="ghost narrow" onclick="loadDiamond()">রিফ্রেশ করুন</button>
+      </div>
+      <div style="height:12px"></div>
+      <div class="stats">
+        <div class="stat"><b id="diamondVault">–</b><span>Admin Diamond Vault (জমা ডায়মন্ড)</span></div>
+        <div class="stat"><b id="diamondPendingCount">–</b><span>অপেক্ষমাণ অনুরোধ</span></div>
+        <div class="stat"><b id="diamondPendingTotal">–</b><span>অপেক্ষমাণ মোট ডায়মন্ড</span></div>
+      </div>
+      <p class="muted" style="margin-top:12px">
+        “এখনই পেমেন্ট করুন” চাপলে (approve) ইউজার ডায়মন্ডের সমান 1:1 কয়েন পাবে,
+        আর ডায়মন্ড অ্যাডমিন ভল্টে জমা হবে। ৩ দিনের মধ্যে দেওয়ার কথা;
+        সময় পার হলে (overdue) লাল ব্যাজ দেখাবে, কিন্তু auto-pay হবে না — মালিককেই চাপতে হবে।
+        Approve / বাতিল শুধু মালিক করতে পারবেন।
+      </p>
+      <div class="tabs" id="diamondTabs">
+        <button data-status="all" class="active" onclick="setDiamondFilter('all')">সব (All)</button>
+        <button data-status="pending" onclick="setDiamondFilter('pending')">অপেক্ষমাণ (Pending)</button>
+        <button data-status="approved" onclick="setDiamondFilter('approved')">গৃহীত (Accepted)</button>
+        <button data-status="rejected" onclick="setDiamondFilter('rejected')">বাতিল (Rejected)</button>
+      </div>
+      <div id="diamondList"><p class="muted">লোড হচ্ছে…</p></div>
+    </section>
+
+
+    <section class="card" id="paymentCard">
+      <div class="row">
+        <div>
+          <h2 style="margin:0">🛒 অনলাইন পেমেন্ট (Google Play)</h2>
+          <p class="muted">Google Play দিয়ে কয়েন কেনার অর্ডার। কয়েন শুধু Play যাচাইয়ের পরেই যোগ হয়; এখানে শুধু দেখা যাবে।</p>
+        </div>
+        <button class="ghost narrow" onclick="loadPayments()">রিফ্রেশ করুন</button>
+      </div>
+      <div style="height:12px"></div>
+      <div class="stats">
+        <div class="stat"><b id="payPending">–</b><span>অপেক্ষমাণ (Pending)</span></div>
+        <div class="stat"><b id="payCredited">–</b><span>কয়েন দেওয়া হয়েছে (Credited)</span></div>
+        <div class="stat"><b id="payFailed">–</b><span>ব্যর্থ (Failed)</span></div>
+        <div class="stat"><b id="payCreditedCoins">–</b><span>মোট দেওয়া কয়েন</span></div>
+      </div>
+      <div class="tabs" id="paymentTabs">
+        <button data-status="all" class="active" onclick="setPaymentFilter('all')">সব (All)</button>
+        <button data-status="pending" onclick="setPaymentFilter('pending')">অপেক্ষমাণ (Pending)</button>
+        <button data-status="credited" onclick="setPaymentFilter('credited')">কয়েন দেওয়া (Credited)</button>
+        <button data-status="failed" onclick="setPaymentFilter('failed')">ব্যর্থ (Failed)</button>
+      </div>
+      <div id="paymentList"><p class="muted">লোড হচ্ছে…</p></div>
+    </section>
+
+    <section class="card">
+      <h2>ব্যবহারকারী</h2>
+      <div class="row">
+        <input id="searchBox" placeholder="নাম বা ROX ID লিখে খুঁজুন">
+        <button class="narrow" onclick="loadUsers()">খুঁজুন</button>
+      </div>
+      <div style="height:12px"></div>
+      <div id="userList"><p class="muted">লোড হচ্ছে…</p></div>
+    </section>
+
+    <section id="actionCard" class="card hidden">
+      <h2 id="actionTitle">ব্যবহারকারীর কাজ</h2>
+      <p class="muted" id="actionSub"></p>
+
+      <label>কয়েন দেওয়া / কাটা (কাটতে ঋণাত্মক সংখ্যা) — শুধু মালিক</label>
+      <div class="row">
+        <input id="coinAmount" type="number" placeholder="যেমন 100000">
+        <button class="narrow" onclick="grantCoins()">কয়েন দিন</button>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label>স্পেশাল ID (খালি রাখলে মুছে যাবে)</label>
+          <input id="specialId" placeholder="যেমন ROX777">
+        </div>
+        <div>
+          <label>স্পেশাল ID-র রঙ</label>
+          <input id="specialIdColor" type="color" value="#ffc94d">
+        </div>
+        <div>
+          <label>নামের রঙ</label>
+          <input id="nameColor" type="color" value="#ffffff">
+        </div>
+        <div>
+          <label>নেমপ্লেট (খালি রাখলে মুছে যাবে)</label>
+          <input id="nameplate" placeholder="যেমন 👑 KING">
+        </div>
+      </div>
+      <label class="row" style="align-items:center">
+        <input id="isOfficial" type="checkbox" style="width:auto;flex:0 0 auto">
+        <span>অফিসিয়াল অ্যাকাউন্ট</span>
+      </label>
+      <button onclick="saveFlags()" style="width:100%">স্পেশাল ID / রঙ / নেমপ্লেট সংরক্ষণ করুন</button>
+
+      <label>ফ্রেম / এন্ট্রি / প্রোফাইল কার্ড দেওয়া</label>
+      <div class="row">
+        <select id="itemSelect"></select>
+        <button class="narrow" onclick="grantItem()">দিন</button>
+      </div>
+
+      <label>ব্যান / ব্লক</label>
+      <div class="grid2">
+        <select id="banScope">
+          <option value="account">অ্যাকাউন্ট ব্যান</option>
+          <option value="message">মেসেজ ব্লক</option>
+          <option value="voice">ভয়েস ব্লক</option>
+        </select>
+        <input id="banDays" type="number" placeholder="কত দিন (খালি = স্থায়ী)">
+      </div>
+      <div style="height:8px"></div>
+      <input id="banReason" placeholder="কারণ (ঐচ্ছিক)">
+      <div style="height:8px"></div>
+      <div class="row">
+        <button class="danger" onclick="doBan()">ব্যান করুন</button>
+        <button class="ghost" onclick="doUnban()">ব্যান তুলুন (এই ধরনের)</button>
+      </div>
+
+      <label>রিসেলার</label>
+      <p class="muted" id="resellerWhatsAppCurrent"></p>
+      <label for="resellerWhatsApp">রিসেলারের WhatsApp নম্বর (দেশের কোডসহ)</label>
+      <div class="row">
+        <input id="resellerWhatsApp" type="tel" inputmode="tel" autocomplete="tel"
+               placeholder="+8801XXXXXXXXX">
+        <button class="ghost narrow" id="resellerWhatsAppUpdateBtn"
+                onclick="updateResellerWhatsApp()">WhatsApp নম্বর আপডেট করুন</button>
+      </div>
+      <p class="muted" style="margin-top:5px">ভেরিফাই করার সময় এই নম্বরটাই সংরক্ষণ হবে।
+        পরে নম্বর বদলাতে হলে নতুন নম্বর লিখে “WhatsApp নম্বর আপডেট করুন” চাপুন।
+        নম্বরটা শুধু অ্যাডমিনরাই এখানে দেখতে পাবেন।</p>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button onclick="verifyReseller()">ভেরিফাই করে রিসেলার করুন</button>
+        <button class="ghost" onclick="resellerStatus('suspended')">বন্ধ রাখুন</button>
+        <button class="ghost" onclick="resellerStatus('active')">চালু করুন</button>
+        <button class="danger" onclick="resellerStatus('revoked')">বাতিল করুন</button>
+      </div>
+      <label>রিসেলারকে রিচার্জ কয়েন (শুধু মালিক; এই কয়েন শুধু রিচার্জে চলবে)</label>
+      <div class="row">
+        <input id="resellerAmount" type="number" placeholder="যেমন 10000000">
+        <button class="narrow" onclick="resellerCoins(true)">দিন</button>
+        <button class="ghost narrow" onclick="resellerCoins(false)">ফেরত নিন</button>
+      </div>
+
+      <label>অ্যাডমিন ভূমিকা (শুধু মালিক)</label>
+      <div class="row">
+        <select id="roleSelect">
+          <option value="admin">অ্যাডমিন</option>
+          <option value="moderator">মডারেটর</option>
+          <option value="support">সাপোর্ট</option>
+          <option value="super_admin">মালিক (super_admin)</option>
+        </select>
+        <button class="narrow" onclick="setRole(false)">ভূমিকা দিন</button>
+        <button class="ghost narrow" onclick="setRole(true)">ভূমিকা তুলুন</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>সাম্প্রতিক কাজ (Audit log)</h2>
+      <div id="auditList" class="audit"><p class="muted">লোড হচ্ছে…</p></div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+"use strict";
+var SUPABASE_URL = "https://yvppquyisvqrztxvqxlc.supabase.co";
+var ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2cHBxdXlpc3Zxcnp0eHZxeGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNjA5MjEsImV4cCI6MjExMjkzNjkyMX0.NLIkATRxzjWVG3FAeeeJG8jYjRzm7TyPjUsPHJzBU34";
+
+var token = null, roles = [], isOwner = false;
+var users = [], wallets = {}, resellers = {}, bans = {}, catalog = [];
+var selected = null;
+var diamondFilter = "all", diamondSeq = 0, diamondBusy = {}, diamondRows = [];
+var paymentFilter = "all", paymentSeq = 0;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function fmt(n) { return Number(n || 0).toLocaleString("en-US"); }
+var toastTimer = null;
+function toast(msg, isErr) {
+  var t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (isErr ? " err" : "");
+  t.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.style.display = "none"; }, 4500);
+}
+var ERR_BN = {
+  unauthorized: "লগইন শেষ হয়ে গেছে, আবার লগইন করুন।",
+  forbidden: "এই Gmail-এর অ্যাডমিন ভূমিকা নেই।",
+  owner_only: "এই কাজটা শুধু মালিক করতে পারবেন।",
+  user_not_found: "ব্যবহারকারী পাওয়া যায়নি।",
+  bad_amount: "সঠিক পরিমাণ লিখুন।",
+  bad_status: "ভুল অবস্থা।",
+  bad_scope: "ভুল ব্যানের ধরন।",
+  bad_role: "ভুল ভূমিকা।",
+  item_required: "আগে জিনিস বেছে নিন।",
+  item_not_found: "জিনিসটা পাওয়া যায়নি।",
+  nothing_to_set: "বদলানোর মতো কিছু নেই।",
+  bad_whatsapp: "সঠিক WhatsApp নম্বর দিন — দেশের কোডসহ ৭–১৫ সংখ্যা, যেমন +8801XXXXXXXXX।",
+  invalid_whatsapp: "সঠিক WhatsApp নম্বর দিন — দেশের কোডসহ ৭–১৫ সংখ্যা, যেমন +8801XXXXXXXXX।",
+  bad_whatsapp_number: "সঠিক WhatsApp নম্বর দিন — দেশের কোডসহ ৭–১৫ সংখ্যা, যেমন +8801XXXXXXXXX।",
+  invalid_whatsapp_number: "সঠিক WhatsApp নম্বর দিন — দেশের কোডসহ ৭–১৫ সংখ্যা, যেমন +8801XXXXXXXXX।",
+  whatsapp_number_required: "রিসেলারের WhatsApp নম্বর দেশের কোডসহ লিখুন, যেমন +8801XXXXXXXXX।",
+  not_a_reseller: "এই ব্যবহারকারী এখনো রিসেলার নন। আগে WhatsApp নম্বর দিয়ে ভেরিফাই করুন।",
+  reseller_not_found: "রিসেলার পাওয়া যায়নি। আগে WhatsApp নম্বর দিয়ে ভেরিফাই করুন।",
+  not_owner: "এই কাজটা শুধু মালিক করতে পারবেন।",
+  diamond_request_not_found: "ডায়মন্ড অনুরোধটা পাওয়া যায়নি। রিফ্রেশ করে আবার দেখুন।",
+  request_not_found: "ডায়মন্ড অনুরোধটা পাওয়া যায়নি। রিফ্রেশ করে আবার দেখুন।",
+  already_processed: "এই অনুরোধটা আগেই প্রসেস হয়ে গেছে। রিফ্রেশ করে দেখুন।",
+  not_pending: "এই অনুরোধটা আর অপেক্ষমাণ নেই। রিফ্রেশ করে দেখুন।",
+  insufficient_diamond: "ইউজারের ডায়মন্ড ব্যালান্স যথেষ্ট নয়।",
+  insufficient_balance: "ইউজারের ডায়মন্ড ব্যালান্স যথেষ্ট নয়।"
+};
+function errText(e) {
+  var m = (e && e.message) || String(e || "");
+  return ERR_BN[m] || ("সমস্যা হয়েছে: " + m);
+}
+
+function api(action, extra) {
+  var body = { action: action };
+  if (extra) for (var k in extra) body[k] = extra[k];
+  return fetch(SUPABASE_URL + "/functions/v1/admin", {
+    method: "POST",
+    headers: {
+      "apikey": ANON_KEY,
+      "Authorization": "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      return j;
+    });
+  });
+}
+
+function pageUrl() { return location.origin + location.pathname; }
+
+function login() {
+  var url = SUPABASE_URL + "/auth/v1/authorize?provider=google&redirect_to=" +
+    encodeURIComponent(pageUrl());
+  location.href = url;
+}
+function logout() {
+  sessionStorage.removeItem("rox_admin_token");
+  token = null; selected = null;
+  show("loginView");
+}
+function show(id) {
+  ["loginView", "deniedView", "mainView"].forEach(function (v) {
+    $(v).classList.toggle("hidden", v !== id);
+  });
+}
+
+function init() {
+  $("pageUrl").textContent = pageUrl();
+  $("loginBtn").addEventListener("click", login);
+  $("searchBox").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") loadUsers();
+  });
+
+  // OAuth ফিরে এলে hash-এ access_token থাকে
+  if (location.hash && location.hash.indexOf("access_token=") >= 0) {
+    var params = new URLSearchParams(location.hash.slice(1));
+    var t = params.get("access_token");
+    if (t) {
+      token = t;
+      sessionStorage.setItem("rox_admin_token", t);
+    }
+    history.replaceState(null, "", pageUrl());
+  }
+  if (!token) token = sessionStorage.getItem("rox_admin_token");
+  if (!token) { show("loginView"); return; }
+
+  api("me").then(function (me) {
+    roles = me.roles || [];
+    isOwner = !!me.is_owner;
+    var names = { super_admin: "মালিক", admin: "অ্যাডমিন", moderator: "মডারেটর", support: "সাপোর্ট" };
+    $("roleLine").textContent = "আপনার ভূমিকা: " +
+      roles.map(function (r) { return names[r] || r; }).join(", ");
+    show("mainView");
+    loadStats();
+    loadDiamond();
+    loadPayments();
+    loadUsers();
+    loadCatalog();
+  }).catch(function (e) {
+    if (e.message === "forbidden") { show("deniedView"); }
+    else {
+      sessionStorage.removeItem("rox_admin_token");
+      token = null;
+      show("loginView");
+      toast(errText(e), true);
+    }
+  });
+}
+
+function loadStats() {
+  api("stats").then(function (s) {
+    $("stUsers").textContent = fmt(s.users);
+    $("stRooms").textContent = fmt(s.live_rooms);
+    $("stResellers").textContent = fmt(s.active_resellers);
+    $("stOrders").textContent = fmt(s.orders);
+    var rows = s.audit || [];
+    $("auditList").innerHTML = rows.length ? rows.map(function (a) {
+      var when = a.created_at ? new Date(a.created_at).toLocaleString("bn-BD") : "";
+      var detail = "";
+      try { detail = JSON.stringify(a.detail || {}); } catch (e) {}
+      return "<div><b>" + esc(a.action) + "</b> · " + esc(when) +
+        (detail && detail !== "{}" ? "<br>" + esc(detail) : "") + "</div>";
+    }).join("") : '<p class="muted">এখনো কোনো কাজের হিসাব নেই।</p>';
+  }).catch(function (e) { toast(errText(e), true); });
+}
+
+function loadCatalog() {
+  api("catalog").then(function (c) {
+    catalog = c.store_items || [];
+    var catNames = { frame: "ফ্রেম", entry: "এন্ট্রি", bubble: "বাবল",
+      profile_card: "প্রোফাইল কার্ড", special_id: "স্পেশাল ID" };
+    $("itemSelect").innerHTML = catalog.length ? catalog.map(function (i) {
+      return '<option value="' + esc(i.id) + '">' +
+        esc(catNames[i.category] || i.category) + " — " + esc(i.name) +
+        " (" + fmt(i.coin_price) + " কয়েন" +
+        (i.duration_days ? ", " + i.duration_days + " দিন" : "") + ")</option>";
+    }).join("") : '<option value="">কোনো জিনিস নেই</option>';
+  }).catch(function (e) { toast(errText(e), true); });
+}
+
+function loadUsers() {
+  $("userList").innerHTML = '<p class="muted">লোড হচ্ছে…</p>';
+  api("list_users", { query: $("searchBox").value.trim() }).then(function (r) {
+    users = r.users || [];
+    wallets = {}; resellers = {}; bans = {};
+    (r.wallets || []).forEach(function (w) { wallets[w.user_id] = w; });
+    (r.resellers || []).forEach(function (x) { resellers[x.user_id] = x; });
+    (r.bans || []).forEach(function (b) {
+      (bans[b.user_id] = bans[b.user_id] || []).push(b);
+    });
+    renderUsers();
+    if (selected) {
+      var again = users.filter(function (u) { return u.rox_id === selected.rox_id; })[0];
+      if (again) selectUser(again, true);
+    }
+  }).catch(function (e) {
+    $("userList").innerHTML = '<p class="muted">' + esc(errText(e)) + "</p>";
+  });
+}
+
+function banBadges(u) {
+  var scopeNames = { account: "অ্যাকাউন্ট ব্যান", message: "মেসেজ ব্লক",
+    voice: "ভয়েস ব্লক", room: "রুম ব্যান" };
+  return (bans[u.id] || []).map(function (b) {
+    var exp = b.expires_at ? " (" + new Date(b.expires_at).toLocaleDateString("bn-BD") + " পর্যন্ত)" : " (স্থায়ী)";
+    return '<span class="badge ban">' + esc(scopeNames[b.scope] || b.scope) + esc(exp) + "</span>";
+  }).join("");
+}
+
+function renderUsers() {
+  if (!users.length) {
+    $("userList").innerHTML = '<p class="muted">কোনো ব্যবহারকারী পাওয়া যায়নি।</p>';
+    return;
+  }
+  $("userList").innerHTML = users.map(function (u, idx) {
+    var w = wallets[u.id] || {};
+    var res = resellers[u.id];
+    var avatar = u.avatar_url
+      ? '<img src="' + esc(u.avatar_url) + '" alt="">'
+      : '<div class="avatar-fallback">' + esc((u.display_name || "R").slice(0, 1).toUpperCase()) + "</div>";
+    var special = u.special_id
+      ? ' · <span style="color:' + esc(u.special_id_color || "#ffc94d") +
+        ';font-weight:800">' + esc(u.special_id) + "</span>"
+      : "";
+    var nameStyle = u.name_color ? ' style="color:' + esc(u.name_color) + '"' : "";
+    return '<div class="user' + (selected && selected.rox_id === u.rox_id ? " sel" : "") +
+      '" onclick="pickUser(' + idx + ')">' + avatar +
+      '<div class="info"><div class="name"' + nameStyle + ">" +
+      esc(u.display_name || "নাম নেই") +
+      (u.nameplate ? " " + esc(u.nameplate) : "") + "</div>" +
+      '<div class="sub">ROX ID: ' + esc(u.rox_id) + special +
+      " · কয়েন: " + fmt(w.coin_balance) +
+      (w.diamond_balance ? " · ডায়মন্ড: " + fmt(w.diamond_balance) : "") +
+      (u.country_code ? " · " + esc(u.country_code) : "") +
+      " · Lv." + esc(u.level == null ? 1 : u.level) + "</div>" +
+      '<div style="margin-top:4px">' +
+      (u.is_official ? '<span class="badge off">অফিসিয়াল</span>' : "") +
+      (res ? '<span class="badge res">রিসেলার: ' + esc(res.status) +
+        " · রিচার্জ ব্যালান্স " + fmt(res.recharge_balance) + "</span>" +
+        (res.whatsapp_number
+          ? '<span class="badge res">WhatsApp: +' + esc(res.whatsapp_number) + "</span>"
+          : '<span class="badge off">WhatsApp নম্বর নেই</span>') : "") +
+      banBadges(u) + "</div></div></div>";
+  }).join("");
+}
+
+function pickUser(idx) { selectUser(users[idx]); }
+function selectUser(u, keepScroll) {
+  selected = u;
+  renderUsers();
+  $("actionCard").classList.remove("hidden");
+  $("actionTitle").textContent = (u.display_name || "ব্যবহারকারী") + " — কাজ";
+  $("actionSub").textContent = "ROX ID: " + u.rox_id +
+    (u.special_id ? " · স্পেশাল ID: " + u.special_id : "");
+  $("specialId").value = u.special_id || "";
+  if (u.special_id_color) $("specialIdColor").value = u.special_id_color;
+  if (u.name_color) $("nameColor").value = u.name_color;
+  $("nameplate").value = u.nameplate || "";
+  $("isOfficial").checked = !!u.is_official;
+  var res = resellers[u.id];
+  $("resellerWhatsAppCurrent").textContent = res
+    ? (res.whatsapp_number
+        ? "বর্তমান WhatsApp নম্বর: +" + res.whatsapp_number
+        : "এই রিসেলারের WhatsApp নম্বর এখনো দেওয়া নেই। নিচে নম্বর লিখে আপডেট করুন।")
+    : "এই ব্যবহারকারী এখনো রিসেলার নন। নিচে WhatsApp নম্বর লিখে ভেরিফাই করুন।";
+  $("resellerWhatsApp").value =
+    res && res.whatsapp_number ? "+" + res.whatsapp_number : "";
+  $("resellerWhatsAppUpdateBtn").disabled = !res;
+  if (!keepScroll) $("actionCard").scrollIntoView({ behavior: "smooth" });
+}
+function needSelected() {
+  if (!selected) { toast("আগে তালিকা থেকে একজন ব্যবহারকারী বেছে নিন।", true); return false; }
+  return true;
+}
+function done(msg) {
+  toast(msg);
+  loadUsers();
+  loadStats();
+}
+
+function grantCoins() {
+  if (!needSelected()) return;
+  var amount = parseInt($("coinAmount").value, 10);
+  if (!amount) { toast("সঠিক পরিমাণ লিখুন।", true); return; }
+  api("grant_coins", { rox_id: selected.rox_id, amount: amount }).then(function (r) {
+    done("হয়ে গেছে। এখন কয়েন: " + fmt(r.coin_balance));
+  }).catch(function (e) { toast(errText(e), true); });
+}
+function saveFlags() {
+  if (!needSelected()) return;
+  api("set_profile_flags", {
+    rox_id: selected.rox_id,
+    special_id: $("specialId").value.trim(),
+    special_id_color: $("specialIdColor").value,
+    name_color: $("nameColor").value,
+    nameplate: $("nameplate").value.trim(),
+    is_official: $("isOfficial").checked
+  }).then(function () { done("স্পেশাল ID / রঙ / নেমপ্লেট সংরক্ষণ হয়েছে।"); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function grantItem() {
+  if (!needSelected()) return;
+  var itemId = $("itemSelect").value;
+  if (!itemId) { toast("আগে জিনিস বেছে নিন।", true); return; }
+  api("grant_item", { rox_id: selected.rox_id, item_id: itemId })
+    .then(function () { done("জিনিসটা দেওয়া হয়েছে।"); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function doBan() {
+  if (!needSelected()) return;
+  var days = parseInt($("banDays").value, 10);
+  var body = { rox_id: selected.rox_id, scope: $("banScope").value,
+    reason: $("banReason").value.trim() };
+  if (days > 0) body.days = days;
+  api("ban", body).then(function () { done("ব্যান করা হয়েছে।"); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function doUnban() {
+  if (!needSelected()) return;
+  api("unban", { rox_id: selected.rox_id, scope: $("banScope").value })
+    .then(function () { done("ব্যান তোলা হয়েছে।"); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+// WhatsApp নম্বর: +880..., ফাঁকা জায়গা, ড্যাশ, বন্ধনী আর বাংলা সংখ্যা চলবে;
+// সার্ভারে যাবে শুধু সংখ্যা, দেশের কোডসহ (যেমন 8801..., 9665...)।
+function normalizeWhatsApp(raw) {
+  var s = String(raw == null ? "" : raw).trim()
+    .replace(/[০-৯]/g, function (c) { return "০১২৩৪৫৬৭৮৯".indexOf(c); });
+  if (!/^\+?[\d\s\-().]+$/.test(s)) return null;
+  var digits = s.replace(/\D/g, "");
+  if (digits.indexOf("00") === 0) digits = digits.slice(2);
+  if (!/^[1-9]\d{6,14}$/.test(digits)) return null;
+  return digits;
+}
+function readWhatsAppInput() {
+  var number = normalizeWhatsApp($("resellerWhatsApp").value);
+  if (!number) {
+    toast("সঠিক WhatsApp নম্বর দিন — দেশের কোডসহ ৭–১৫ সংখ্যা, যেমন +8801XXXXXXXXX।", true);
+    $("resellerWhatsApp").focus();
+    return null;
+  }
+  return number;
+}
+function verifyReseller() {
+  if (!needSelected()) return;
+  var whatsapp = readWhatsAppInput();
+  if (!whatsapp) return;
+  api("verify_reseller", { rox_id: selected.rox_id, whatsapp_number: whatsapp })
+    .then(function () {
+      done("ভেরিফাই করে রিসেলার করা হয়েছে। WhatsApp: +" + whatsapp);
+    })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function updateResellerWhatsApp() {
+  if (!needSelected()) return;
+  if (!resellers[selected.id]) {
+    toast("এই ব্যবহারকারী এখনো রিসেলার নন। আগে WhatsApp নম্বর দিয়ে ভেরিফাই করুন।", true);
+    return;
+  }
+  var whatsapp = readWhatsAppInput();
+  if (!whatsapp) return;
+  api("set_reseller_whatsapp", { rox_id: selected.rox_id, whatsapp_number: whatsapp })
+    .then(function () {
+      done("রিসেলারের WhatsApp নম্বর আপডেট হয়েছে: +" + whatsapp);
+    })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function resellerStatus(status) {
+  if (!needSelected()) return;
+  api("set_reseller_status", { rox_id: selected.rox_id, status: status })
+    .then(function () { done("রিসেলারের অবস্থা বদলানো হয়েছে: " + status); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function resellerCoins(give) {
+  if (!needSelected()) return;
+  var amount = parseInt($("resellerAmount").value, 10);
+  if (!amount || amount <= 0) { toast("সঠিক পরিমাণ লিখুন।", true); return; }
+  api(give ? "grant_reseller_coins" : "revoke_reseller_coins",
+      { rox_id: selected.rox_id, amount: amount })
+    .then(function (r) {
+      done((give ? "রিসেলারকে কয়েন দেওয়া হয়েছে।" : "কয়েন ফেরত নেওয়া হয়েছে।") +
+        " রিচার্জ ব্যালান্স: " + fmt(r.recharge_balance));
+    })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function setRole(remove) {
+  if (!needSelected()) return;
+  api("set_role", { rox_id: selected.rox_id, role: $("roleSelect").value, remove: remove })
+    .then(function () { done(remove ? "ভূমিকা তোলা হয়েছে।" : "ভূমিকা দেওয়া হয়েছে।"); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+
+
+
+// ---- অনলাইন পেমেন্ট: Google Play অর্ডার (শুধু দেখা) ----
+function setPaymentFilter(status) {
+  paymentFilter = status;
+  var tabs = $("paymentTabs").querySelectorAll("button");
+  tabs.forEach(function (b) {
+    b.classList.toggle("active", b.getAttribute("data-status") === status);
+  });
+  loadPayments();
+}
+function loadPayments() {
+  var seq = ++paymentSeq;
+  $("paymentList").innerHTML = '<p class="muted">লোড হচ্ছে…</p>';
+  api("list_payment_orders", { status: paymentFilter }).then(function (r) {
+    if (seq !== paymentSeq) return;
+    var c = r.counts || {};
+    $("payPending").textContent = fmt(c.pending);
+    $("payCredited").textContent = fmt(c.credited);
+    $("payFailed").textContent = fmt(c.failed);
+    $("payCreditedCoins").textContent = "🪙 " + fmt(c.credited_coins);
+    var rows = r.orders || [];
+    if (!rows.length) {
+      $("paymentList").innerHTML =
+        '<p class="muted">এই অবস্থায় কোনো অনলাইন পেমেন্ট অর্ডার নেই।</p>';
+      return;
+    }
+    var statusBn = { pending: "অপেক্ষমাণ", credited: "কয়েন দেওয়া হয়েছে",
+      failed: "ব্যর্থ" };
+    $("paymentList").innerHTML = rows.map(function (o) {
+      var badge = o.status === "credited"
+        ? '<span class="badge ok">' + esc(statusBn[o.status]) + "</span>"
+        : o.status === "pending"
+          ? '<span class="badge off">' + esc(statusBn[o.status]) + "</span>"
+          : '<span class="badge ban">' + esc(statusBn[o.status] || o.status) + "</span>";
+      var price = o.price_amount_micros != null
+        ? (Number(o.price_amount_micros) / 1000000).toFixed(2) + " " +
+          esc(o.price_currency || "")
+        : "—";
+      return '<div class="diamond-req">' +
+        '<div class="top"><div><div class="who">' +
+        esc(o.user_name || "নাম নেই") + "</div>" +
+        '<div class="meta">ROX ID: ' +
+        esc(o.rox_id == null ? "—" : o.rox_id) + "</div></div>" +
+        '<div class="amount">🪙 ' + fmt(o.coins) + "</div></div>" +
+        '<div style="margin-top:6px">' + badge + "</div>" +
+        '<div class="meta">প্যাক: ' + esc(o.product_id) +
+        " · দাম: " + price +
+        "<br>Play Order ID: " + esc(o.order_id || "—") +
+        "<br>তারিখ: " + esc(diamondDate(o.created_at)) +
+        (o.credited_at
+          ? "<br>কয়েন দেওয়ার তারিখ: " + esc(diamondDate(o.credited_at))
+          : "") +
+        (o.failure_reason
+          ? "<br>কারণ: " + esc(o.failure_reason) : "") +
+        "</div></div>";
+    }).join("");
+  }).catch(function (e) {
+    if (seq !== paymentSeq) return;
+    $("paymentList").innerHTML = '<p class="muted">' + esc(errText(e)) + "</p>";
+  });
+}
+
+// ---- ডায়মন্ড (Diamond Vault + বদলানোর অনুরোধ) ----
+function diamondDate(v) {
+  if (!v) return "—";
+  var d = new Date(v);
+  return isNaN(d.getTime()) ? String(v) : d.toLocaleString("bn-BD");
+}
+function diamondStatusBn(status) {
+  var map = { pending: "অপেক্ষমাণ", approved: "গৃহীত", accepted: "গৃহীত",
+    rejected: "বাতিল", cancelled: "বাতিল", canceled: "বাতিল" };
+  return map[String(status || "").toLowerCase()] || (status || "—");
+}
+function diamondPayment(row) {
+  // payment_method হতে পারে {label, details}, শুধু লেখা, বা null;
+  // আলাদা payment_method_label / payment_method_details-ও চলবে।
+  var pm = row.payment_method, label = "", details = "";
+  if (pm && typeof pm === "object") {
+    label = pm.label || pm.method || pm.type || pm.name || "";
+    details = pm.details || pm.detail || pm.account || pm.number ||
+      pm.phone || pm.info || "";
+    if (!label && !details) {
+      details = Object.keys(pm).map(function (k) {
+        var v = pm[k]; return v == null || v === "" ? "" : k + ": " + (typeof v === "object" ? JSON.stringify(v) : v);
+      }).filter(Boolean).join(" · ");
+    }
+  } else if (pm) {
+    label = String(pm);
+  }
+  if (!label) label = row.payment_method_label || row.payment_label || "";
+  if (!details) details = row.payment_method_details || row.payment_details || "";
+  return { label: label, details: details };
+}
+function renderDiamondRequests(rows) {
+  diamondRows = rows;
+  if (!rows.length) {
+    $("diamondList").innerHTML =
+      '<p class="muted">এই অবস্থায় কোনো ডায়মন্ড অনুরোধ নেই।</p>';
+    return;
+  }
+  $("diamondList").innerHTML = rows.map(function (r, idx) {
+    var user = (r.user && typeof r.user === "object") ? r.user : {};
+    var name = r.display_name || user.display_name || r.name || "নাম নেই";
+    var roxId = r.rox_id != null ? r.rox_id : user.rox_id;
+    var amount = r.amount != null ? r.amount : r.diamond_amount;
+    var status = String(r.status || "").toLowerCase();
+    var overdue = !!r.overdue && status === "pending";
+    var pay = diamondPayment(r);
+    var statusBadge = status === "pending"
+      ? '<span class="badge off">অপেক্ষমাণ</span>'
+      : (status === "approved" || status === "accepted")
+        ? '<span class="badge ok">গৃহীত</span>'
+        : '<span class="badge ban">' + esc(diamondStatusBn(status)) + "</span>";
+    var actions = status === "pending"
+      ? '<div class="actions">' +
+        '<button onclick="approveDiamond(' + idx + ', this)">এখনই পেমেন্ট করুন</button>' +
+        '<button class="danger" onclick="rejectDiamond(' + idx + ', this)">বাতিল করুন</button>' +
+        "</div>"
+      : "";
+    return '<div class="diamond-req' + (overdue ? " overdue" : "") + '">' +
+      '<div class="top"><div><div class="who">' + esc(name) + "</div>" +
+      '<div class="meta">ROX ID: ' + esc(roxId == null ? "—" : roxId) + "</div></div>" +
+      '<div class="amount">💎 ' + fmt(amount) + "</div></div>" +
+      '<div style="margin-top:6px">' + statusBadge +
+      (overdue ? '<span class="badge overdue">৩ দিন পার হয়েছে</span>' : "") + "</div>" +
+      '<div class="meta">অনুরোধের তারিখ: ' + esc(diamondDate(r.created_at)) +
+      "<br>দেওয়ার শেষ তারিখ (due): " + esc(diamondDate(r.due_at)) + "</div>" +
+      ((pay.label || pay.details)
+        ? '<div class="pay">পেমেন্ট মাধ্যম: <b>' + esc(pay.label || "—") + "</b>" +
+          (pay.details ? "<br>" + esc(pay.details) : "") + "</div>"
+        : '<div class="pay muted">পেমেন্ট মাধ্যম দেওয়া নেই।</div>') +
+      actions + "</div>";
+  }).join("");
+}
+function loadDiamond() {
+  var seq = ++diamondSeq, status = diamondFilter;
+  $("diamondList").innerHTML = '<p class="muted">লোড হচ্ছে…</p>';
+  api("diamond_stats").then(function (r) {
+    var s = (r && r.stats) || r || {};
+    $("diamondVault").textContent = "💎 " + fmt(s.vault_balance);
+    $("diamondPendingCount").textContent = fmt(s.pending_count);
+    $("diamondPendingTotal").textContent = "💎 " + fmt(s.pending_total);
+  }).catch(function (e) { toast(errText(e), true); });
+  function fetchList(st) {
+    return api("list_diamond_requests", { status: st });
+  }
+  fetchList(status).catch(function (e) {
+    // সার্ভার accepted/all-এর বদলে অন্য নাম চাইলে একবার বিকল্প নামে চেষ্টা
+    if (e.message === "bad_status" || e.message === "invalid_status") {
+      if (status === "approved") return fetchList("accepted");
+      if (status === "all") return api("list_diamond_requests", {});
+    }
+    throw e;
+  }).then(function (r) {
+    if (seq !== diamondSeq) return;
+    var rows = Array.isArray(r) ? r
+      : (r.requests || r.rows || r.items || r.diamond_requests || []);
+    renderDiamondRequests(rows);
+  }).catch(function (e) {
+    if (seq !== diamondSeq) return;
+    $("diamondList").innerHTML = '<p class="muted">' + esc(errText(e)) + "</p>";
+    toast(errText(e), true);
+  });
+}
+function setDiamondFilter(status) {
+  diamondFilter = status;
+  var btns = $("diamondTabs").querySelectorAll("button");
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle("active", btns[i].getAttribute("data-status") === status);
+  }
+  loadDiamond();
+}
+function diamondAction(action, idx, btn, confirmMsg, successMsg) {
+  var row = diamondRows[idx];
+  if (!row || row.id == null) { toast("অনুরোধটা পাওয়া যায়নি। রিফ্রেশ করুন।", true); return; }
+  var id = row.id;
+  if (diamondBusy[id]) return;
+  if (!confirm(confirmMsg)) return;
+  diamondBusy[id] = true;
+  if (btn) btn.disabled = true;
+  api(action, { id: id }).then(function () {
+    toast(successMsg);
+    loadDiamond();
+    loadStats();
+    loadUsers();
+  }).catch(function (e) {
+    if (e.message === "owner_only" || e.message === "not_owner" ||
+        e.message === "forbidden") {
+      toast("এই কাজটা শুধু মালিক করতে পারবেন।", true);
+    } else {
+      toast(errText(e), true);
+    }
+    loadDiamond();
+  }).then(function () { delete diamondBusy[id]; });
+}
+function approveDiamond(idx, btn) {
+  var row = diamondRows[idx] || {};
+  diamondAction("approve_diamond_request", idx, btn,
+    "নিশ্চিত তো? " + (row.display_name || "ইউজার") + "-কে 💎 " +
+    fmt(row.amount != null ? row.amount : row.diamond_amount) +
+    "-এর পেমেন্ট করলে সে ডায়মন্ডের সমান 1:1 কয়েন পাবে, আর ডায়মন্ড অ্যাডমিন ভল্টে জমা হবে।",
+    "পেমেন্ট হয়ে গেছে। ইউজার 1:1 কয়েন পেয়েছে, ডায়মন্ড ভল্টে জমা হয়েছে।");
+}
+function rejectDiamond(idx, btn) {
+  var row = diamondRows[idx] || {};
+  diamondAction("reject_diamond_request", idx, btn,
+    "নিশ্চিত তো? " + (row.display_name || "ইউজার") + "-এর 💎 " +
+    fmt(row.amount != null ? row.amount : row.diamond_amount) +
+    " অনুরোধটা বাতিল হয়ে যাবে, ইউজার কয়েন পাবে না।",
+    "ডায়মন্ড অনুরোধ বাতিল করা হয়েছে।");
+}
+
+init();
+</script>
+</body>
+</html>
