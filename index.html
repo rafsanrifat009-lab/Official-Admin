@@ -616,17 +616,25 @@
       </div>
 
       <label>অ্যাডমিন ভূমিকা (শুধু মালিক)</label>
-      <div class="row">
-        <select id="roleSelect">
-          <option value="manager">🧑‍💼 Manager</option>
-          <option value="admin">অ্যাডমিন</option>
-          <option value="moderator">মডারেটর</option>
-          <option value="support">সাপোর্ট</option>
-          <option value="super_admin">মালিক (super_admin)</option>
-        </select>
-        <button class="narrow" onclick="setRole(false)">ভূমিকা দিন</button>
-        <button class="ghost narrow" onclick="setRole(true)">ভূমিকা তুলুন</button>
+      <select id="roleSelect" onchange="roleSelectChanged()">
+        <option value="manager">🧑‍💼 Manager</option>
+        <option value="admin">অ্যাডমিন</option>
+        <option value="moderator">মডারেটর</option>
+        <option value="support">সাপোর্ট</option>
+        <option value="super_admin">মালিক (super_admin)</option>
+      </select>
+      <div id="roleGmailBox" style="margin-top:8px">
+        <label for="roleManagerGmail">🧑‍💼 Manager-এর Gmail (ভেরিফাই হবে)</label>
+        <input id="roleManagerGmail" type="email" inputmode="email"
+               autocomplete="email" placeholder="manager@gmail.com">
+        <p class="muted" style="margin-top:5px">এই Gmail দিয়েই Manager Panel-এ
+          ঢুকতে হবে। অন্য Gmail দিয়ে ঢোকা যাবে না।</p>
       </div>
+      <div class="row" style="margin-top:10px">
+        <button type="button" id="roleGiveBtn" onclick="setRole(false)">ভূমিকা দিন</button>
+        <button type="button" class="ghost" id="roleRemoveBtn" onclick="setRole(true)">ভূমিকা তুলুন</button>
+      </div>
+      <p class="muted" id="roleStatus" style="margin-top:8px"></p>
     </section>
 
 
@@ -640,6 +648,18 @@
       <div style="height:10px"></div>
       <div id="managerMine"></div>
       <div id="managerOwnerBox">
+        <h2>📧 Manager Gmail verify (owner only)</h2>
+        <p class="muted">Enter the manager's Gmail here. After saving, only
+        that exact Gmail can enter the Manager Panel (with the Manager role,
+        the panel password and your approval). Changing the Gmail logs the
+        old manager out immediately.</p>
+        <p class="muted" id="mgrGmailStatus">Checking saved Gmail…</p>
+        <div class="row" style="margin-top:8px">
+          <input id="mgrGmail" type="email" inputmode="email"
+                 autocomplete="email" placeholder="manager@gmail.com">
+          <button type="button" id="mgrGmailBtn" onclick="setManagerGmail()">✅ Verify / Save Manager Gmail</button>
+        </div>
+        <div style="height:14px"></div>
         <h2>🔐 Manager Panel password (owner only)</h2>
         <p class="muted">This is the separate password for the Manager Panel
         (manager.html). You can also enter that panel yourself with your own
@@ -814,6 +834,9 @@ var ERR_BN = {
   bad_status: "ভুল অবস্থা।",
   bad_scope: "ভুল ব্যানের ধরন।",
   bad_role: "ভুল ভূমিকা।",
+  bad_gmail: "সঠিক Gmail লিখুন, যেমন manager@gmail.com।",
+  manager_gmail_mismatch: "এই Gmail ম্যানেজারের ভেরিফাই করা Gmail নয়। ভেরিফাই করা Gmail দিয়ে ঢুকুন।",
+  role_not_saved: "ভূমিকা সেভ হয়নি, আবার চেষ্টা করুন।",
   not_a_manager: "This user is not a manager. Select the user and give the Manager role first.",
   manager_only: "This section is only for the owner and manager.",
   insufficient_manager_balance: "Not enough allocated manager balance.",
@@ -1181,6 +1204,18 @@ function toggleMgrPw(btn){
 function refreshMgrPwStatus(){
   if(!isOwner)return;
   api("me").then(function(me){
+    var gs=$("mgrGmailStatus");
+    if(gs){
+      if(me.manager_email){
+        gs.textContent="✅ Verified Manager Gmail: "+me.manager_email+
+          " — only this Gmail can enter the Manager Panel.";
+        if($("mgrGmail") && !$("mgrGmail").value) $("mgrGmail").value=me.manager_email;
+        if($("roleManagerGmail") && !$("roleManagerGmail").value)
+          $("roleManagerGmail").value=me.manager_email;
+      }else{
+        gs.textContent="⚠️ No Manager Gmail verified yet. Enter the manager's Gmail and tap Verify / Save.";
+      }
+    }
     if(!("manager_password_set" in me)){
       $("mgrPwStatus").textContent="Server update pending: the Manager Panel password will work after the server update (migration 063).";
     }else{
@@ -1189,6 +1224,32 @@ function refreshMgrPwStatus(){
         :"⚠️ No Manager Panel password set yet. Set one here, then give it to your manager.";
     }
   }).catch(function(){});
+}
+function validGmail(v){
+  return /^[a-z0-9._%+-]+@(gmail|googlemail)\.com$/.test(String(v||"").trim().toLowerCase());
+}
+function setManagerGmail(){
+  var input=$("mgrGmail"), btn=$("mgrGmailBtn");
+  var email=(input.value||"").trim().toLowerCase();
+  if(!validGmail(email)){
+    toast("সঠিক Gmail লিখুন, যেমন manager@gmail.com।",true); input.focus(); return;
+  }
+  if(!confirm("Verify this Manager Gmail?\n"+email+
+    "\nOnly this Gmail will be able to enter the Manager Panel. The old manager will be logged out immediately."))return;
+  btn.disabled=true; btn.textContent="Saving…";
+  api("set_manager_email",{manager_email:email}).then(function(r){
+    btn.disabled=false; btn.textContent="✅ Verify / Save Manager Gmail";
+    toast("✅ Manager Gmail verified: "+(r.manager_email||email));
+    if($("roleManagerGmail")) $("roleManagerGmail").value=r.manager_email||email;
+    refreshMgrPwStatus();
+  }).catch(function(e){
+    btn.disabled=false; btn.textContent="✅ Verify / Save Manager Gmail";
+    toast(errText(e),true);
+  });
+}
+function roleSelectChanged(){
+  var box=$("roleGmailBox");
+  if(box) box.style.display = $("roleSelect").value==="manager" ? "" : "none";
 }
 function copyManagerLink(btn){
   var url=new URL("manager.html",location.href).href;
@@ -1663,10 +1724,40 @@ function resellerCoins(give) {
     .catch(function (e) { toast(errText(e), true); });
 }
 function setRole(remove) {
-  if (!needSelected()) return;
-  api("set_role", { rox_id: selected.rox_id, role: $("roleSelect").value, remove: remove })
-    .then(function () { done(remove ? "ভূমিকা তোলা হয়েছে।" : "ভূমিকা দেওয়া হয়েছে।"); loadShared(); })
-    .catch(function (e) { toast(errText(e), true); });
+  var status=$("roleStatus"), giveBtn=$("roleGiveBtn"), remBtn=$("roleRemoveBtn");
+  function say(msg,err){
+    if(status){ status.textContent=msg; status.style.color=err?"#fca5a5":"#86efac"; }
+    toast(msg,err);
+  }
+  if (!selected) { say("আগে তালিকা থেকে একজন ব্যবহারকারী বেছে নিন।",true); return; }
+  var role=$("roleSelect").value;
+  var gmail=($("roleManagerGmail")?$("roleManagerGmail").value:"").trim().toLowerCase();
+  if(role==="manager" && !remove && !validGmail(gmail)){
+    say("Manager-এর Gmail লিখুন, যেমন manager@gmail.com — এই Gmail দিয়েই প্যানেলে ঢুকতে হবে।",true);
+    if($("roleManagerGmail")) $("roleManagerGmail").focus();
+    return;
+  }
+  var name=selected.display_name||("ID "+selected.rox_id);
+  giveBtn.disabled=true; remBtn.disabled=true;
+  giveBtn.textContent=remove?"ভূমিকা দিন":"দেওয়া হচ্ছে…";
+  remBtn.textContent=remove?"তোলা হচ্ছে…":"ভূমিকা তুলুন";
+  say((remove?"ভূমিকা তোলা হচ্ছে: ":"ভূমিকা দেওয়া হচ্ছে: ")+name+" …",false);
+  api("set_role", { rox_id: selected.rox_id, role: role, remove: remove })
+    .then(function () {
+      if(role==="manager" && !remove){
+        return api("set_manager_email",{manager_email:gmail}).then(function(r){
+          say("✅ "+name+" এখন Manager। ভেরিফাই করা Gmail: "+(r.manager_email||gmail)+
+              " — এই Gmail দিয়েই Manager Panel-এ ঢুকতে হবে।",false);
+        });
+      }
+      say(remove ? "✅ ভূমিকা তোলা হয়েছে: "+name : "✅ ভূমিকা দেওয়া হয়েছে: "+name,false);
+    })
+    .then(function(){ loadShared(); loadUsers(); loadStats(); refreshMgrPwStatus(); })
+    .catch(function (e) { say(errText(e),true); })
+    .then(function(){
+      giveBtn.disabled=false; remBtn.disabled=false;
+      giveBtn.textContent="ভূমিকা দিন"; remBtn.textContent="ভূমিকা তুলুন";
+    });
 }
 
 
