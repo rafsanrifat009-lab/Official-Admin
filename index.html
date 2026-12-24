@@ -642,7 +642,7 @@
       <h2>🧑‍💼 Manager Panel</h2>
       <p class="muted">The manager runs the app: users, ban/unban, reports/support,
       frame/entry/gift grants, and reseller create/suspend/revoke. Coins belong to the owner:
-      the manager sees only the monthly balance the owner allocates,
+      the manager sees only the balance the owner allocates, for the term the owner sets (days or Unlimited; unused coins auto-return to the owner when the term ends),
       and can give from that balance only to resellers. Every give is saved below in
       <b>Manager Sales History</b>.</p>
       <div style="height:10px"></div>
@@ -682,20 +682,29 @@
           <button class="ghost narrow" type="button" onclick="copyManagerLink(this)">📋 Copy Manager Panel link</button>
         </div>
         <div style="height:14px"></div>
-        <label>Monthly coin allocation for manager (owner only)</label>
+        <label>Coin allocation for manager (owner only) — set the term</label>
         <div class="grid2">
           <input id="mgrId" placeholder="Manager ROX ID / Special ID">
           <input id="mgrAmount" type="number" placeholder="e.g. 20590000">
           <input id="mgrMonth" type="month">
+          <input id="mgrDays" type="number" min="1" placeholder="Term in days (e.g. 1, 7, 30)">
         </div>
+        <label class="row" style="margin-top:8px;cursor:pointer">
+          <input id="mgrUnlimited" type="checkbox" class="narrow"
+                 onchange="document.getElementById('mgrDays').disabled=this.checked">
+          <span>♾️ Unlimited term — coins stay with the manager until finished, never auto-return</span>
+        </label>
         <div style="height:8px"></div>
         <div class="row">
           <button onclick="allocateManager(true)">Allocate</button>
+          <button class="ghost" onclick="setManagerExpiry()">Update expiry only</button>
           <button class="ghost" onclick="allocateManager(false)">Take back unused</button>
           <button class="ghost narrow" onclick="loadManager()">Refresh</button>
         </div>
         <p class="muted" style="margin-top:6px">First select the user in 👥 Users and give the
-        “🧑‍💼 Manager” role, then allocate coins here.</p>
+        “🧑‍💼 Manager” role, then allocate coins here. With a day term, unused coins
+        <b>automatically return to you</b> when the term ends; then allocate new coins
+        with a new term. Unlimited coins stay until finished — then allocate again.</p>
         <div style="height:12px"></div>
         <h2>Manager balances</h2>
         <div id="managerList"><p class="muted">Loading…</p></div>
@@ -840,7 +849,8 @@ var ERR_BN = {
   role_not_saved: "ভূমিকা সেভ হয়নি, আবার চেষ্টা করুন।",
   not_a_manager: "This user is not a manager. Select the user and give the Manager role first.",
   manager_only: "This section is only for the owner and manager.",
-  insufficient_manager_balance: "Not enough allocated manager balance.",
+  insufficient_manager_balance: "Not enough allocated manager balance (term may have ended — unused coins returned to owner).",
+  bad_days: "Set the term in days (1 or more) or tick Unlimited.",
   active_reseller_not_found: "চালু রিসেলার পাওয়া যায়নি। আগে তাকে রিসেলার ভেরিফাই করুন।",
   cannot_revoke_owner: "মালিককে বাতিল করা যাবে না।",
   not_shared: "এই ব্যবহারকারীকে শেয়ার করা হয়নি।",
@@ -1150,6 +1160,17 @@ function init() {
 
 
 /* ===== Manager Panel (migration 062) ===== */
+function mgrExpiryText(w){
+  if(!w) return "";
+  if(w.expires_at){
+    var ms=new Date(w.expires_at)-Date.now();
+    if(ms<=0) return " · ⏰ Term ended — unused coins returned to owner";
+    var d=Math.floor(ms/86400000), h=Math.floor(ms%86400000/3600000);
+    return " · ⏳ Expires "+new Date(w.expires_at).toLocaleString("en-GB")
+      +" ("+(d>0?d+"d ":"")+h+"h left; unused coins auto-return)";
+  }
+  return Number(w.balance)>0 ? " · ♾️ Unlimited term" : "";
+}
 function mgrMonthNow(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
 function loadManager(){
   refreshMgrPwStatus();
@@ -1165,7 +1186,8 @@ function loadManager(){
         $("managerMine").innerHTML='<div class="stats">'
           +'<div class="stat"><b>'+fmt(w.balance)+'</b><span>My allocated balance (coins)</span></div>'
           +'<div class="stat"><b>'+fmt(w.total_allocated)+'</b><span>Total allocated to me</span></div>'
-          +'<div class="stat"><b>'+fmt(w.total_given)+'</b><span>Given to resellers</span></div></div><div style="height:12px"></div>';
+          +'<div class="stat"><b>'+fmt(w.total_given)+'</b><span>Given to resellers</span></div></div>'
+          +'<p class="muted">'+esc(mgrExpiryText(w).replace(/^ · /,""))+'</p><div style="height:12px"></div>';
       }).catch(function(){});
     }
     var mgrs=r.managers||[];
@@ -1174,11 +1196,11 @@ function loadManager(){
         +' <span class="badge res">Manager</span></div><div class="sub">ID '
         +esc(m.special_id||m.rox_id||"")+' · Balance <b>'+fmt(m.balance)+'</b> coins'
         +' · Total allocated '+fmt(m.total_allocated)+' · Given to resellers '+fmt(m.total_given)
-        +(m.current_month?' · Month '+esc(m.current_month):'')+'</div></div></div>';
+        +(m.current_month?' · Month '+esc(m.current_month):'')+esc(mgrExpiryText(m))+'</div></div></div>';
     }).join("") : '<p class="muted">No manager yet. Select a user in 👥 Users and give the Manager role.</p>';
     var sales=r.sales||[];
     $("mgrSalesTotal").textContent = "Total given to resellers in this list: "+fmt(r.total_given_in_view)+" coins";
-    var kindBn={allocate:"Allocation received",give_reseller:"Given to reseller",revoke:"Owner took back"};
+    var kindBn={allocate:"Allocation received",give_reseller:"Given to reseller",revoke:"Owner took back",expire_return:"⏰ Term ended — unused coins returned to owner",expiry_set:"Expiry updated by owner"};
     $("managerSales").innerHTML = sales.length ? sales.map(function(x){
       var when=x.created_at?new Date(x.created_at).toLocaleString("en-GB"):"";
       return '<div class="diamond-req"><div class="top"><div class="who">'
@@ -1187,6 +1209,8 @@ function loadManager(){
         +'Manager: '+esc(x.manager_name||"")+' (ID '+esc(x.manager_rox_id||"")+')'
         +(x.reseller_name?' → Reseller: '+esc(x.reseller_name)+' (ID '+esc(x.reseller_rox_id||"")+')':'')
         +'<br>Month '+esc(x.month||"")+' · Balance after '+fmt(x.balance_after)+' · '+esc(when)
+        +(x.kind==="allocate"||x.kind==="expiry_set"
+          ? (x.expires_at?' · Expires '+esc(new Date(x.expires_at).toLocaleString("en-GB")):' · ♾️ Unlimited') : '')
         +'</div></div>';
     }).join("") : '<p class="muted">No history yet.</p>';
   }).catch(function(e){
@@ -1285,13 +1309,43 @@ function setManagerPassword(){
     else toast(errText(e),true);
   });
 }
+function mgrTerm(){
+  if($("mgrUnlimited").checked) return {unlimited:true,days:null};
+  var d=Number($("mgrDays").value);
+  return {unlimited:false,days:d};
+}
 function allocateManager(give){
   var id=$("mgrId").value.trim(), amt=Number($("mgrAmount").value);
   if(!id||!amt||amt<=0){ toast("Enter the manager ID and a valid amount.",true); return; }
+  var term=mgrTerm();
+  if(give && !term.unlimited && (!Number.isInteger(term.days)||term.days<1)){
+    toast("Set the term in days (e.g. 1) or tick Unlimited.",true); return;
+  }
+  if(give && !confirm("Allocate "+fmt(amt)+" coins to manager ID "+id+" — "
+      +(term.unlimited?"Unlimited term (stays until finished)."
+        :term.days+" day term (unused coins auto-return to you after "+term.days+" day(s))."))) return;
   api(give?"allocate_manager_coins":"revoke_manager_coins",
       {rox_id:id,amount:amt,month:$("mgrMonth").value||mgrMonthNow(),
+       days:term.days,unlimited:term.unlimited,
        idempotency_key:"mgr-"+Date.now()+"-"+Math.random()})
-    .then(function(r){ toast("Done. Manager balance is now "+fmt(r.manager_balance)+" coins."); loadManager(); })
+    .then(function(r){ toast("Done. Manager balance is now "+fmt(r.manager_balance)+" coins"
+      +(give?(r.unlimited?" (Unlimited term).":" ("+r.days+" day term)."):"")); loadManager(); })
+    .catch(function(e){ toast(errText(e),true); });
+}
+function setManagerExpiry(){
+  var id=$("mgrId").value.trim();
+  if(!id){ toast("Enter the manager ID.",true); return; }
+  var term=mgrTerm();
+  if(!term.unlimited && (!Number.isInteger(term.days)||term.days<1)){
+    toast("Set the term in days (e.g. 1) or tick Unlimited.",true); return;
+  }
+  if(!confirm("Set manager ID "+id+" expiry to "
+      +(term.unlimited?"Unlimited (coins stay until finished)?"
+        :term.days+" day(s) from now (unused coins then auto-return)?"))) return;
+  api("set_manager_expiry",{rox_id:id,days:term.days,unlimited:term.unlimited,
+      idempotency_key:"mgrexp-"+Date.now()+"-"+Math.random()})
+    .then(function(r){ toast(r.unlimited?"Expiry set to Unlimited."
+      :"Expiry set: "+new Date(r.expires_at).toLocaleString("en-GB")); loadManager(); })
     .catch(function(e){ toast(errText(e),true); });
 }
 function managerGive(){

@@ -203,7 +203,7 @@
   <header class="hero">
     <div class="kicker">🧑‍💼 ROX MANAGER</div>
     <h1>Manager Panel</h1>
-    <p>Run the app day to day: users, reports and support, frames, entries, gifts, resellers, and your allocated coin balance. Coins come only from the owner’s monthly allocation.</p>
+    <p>Run the app day to day: users, reports and support, frames, entries, gifts, resellers, and your allocated coin balance. Coins come only from the owner’s allocation, for the term the owner sets (days or Unlimited; unused coins auto-return to the owner when the term ends).</p>
     <p id="roleLine" style="margin-top:8px;font-weight:700"></p>
   </header>
 
@@ -383,7 +383,7 @@ var ERR={
  forbidden:"This Gmail account does not have the Manager role.",
  manager_only:"This section is only for the Manager.",
  not_a_manager:"This account is not a Manager.",
- insufficient_manager_balance:"Not enough allocated balance.",
+ insufficient_manager_balance:"Not enough allocated balance (term may have ended — unused coins returned to the owner).",
  active_reseller_not_found:"That user is not an active reseller.",
  user_not_found:"User not found. Check the ROX / Special ID.",
  item_not_found:"That item is not on the server yet.",
@@ -436,15 +436,28 @@ function showSection(name){
 }
 function enterMain(){show("mainView");showSection("dashboard");refreshAll();}
 function refreshAll(){loadMe();loadStats();loadUsers();loadCatalog();loadReports(true);loadManager();}
+function mgrExpiryText(w){
+  if(!w)return "";
+  if(w.expires_at){
+    var ms=new Date(w.expires_at)-Date.now();
+    if(ms<=0)return "⏰ Term ended — unused coins returned to the owner.";
+    var d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000);
+    return "⏳ Expires "+new Date(w.expires_at).toLocaleString("en-GB")
+      +" ("+(d>0?d+"d ":"")+h+"h left) — unused coins then auto-return to the owner.";
+  }
+  return Number(w.balance)>0?"♾️ Unlimited term — coins stay until finished.":"";
+}
 function loadMe(){
   return api("me").then(function(me){
     meInfo=me;roles=me.roles||[];
     var w=me.manager_wallet||{balance:0,total_allocated:0,total_given:0,current_month:null};
     $("dashBalance").textContent=fmt(w.balance);$("dashGiven").textContent=fmt(w.total_given);
-    $("dashMonth").textContent=w.current_month?("Month: "+w.current_month):"No allocation yet";
+    $("dashMonth").textContent=(w.current_month?("Month: "+w.current_month):"No allocation yet")
+      +(mgrExpiryText(w)?" · "+mgrExpiryText(w):"");
     $("balNow").textContent=fmt(w.balance);$("balAlloc").textContent=fmt(w.total_allocated);
     $("balGiven").textContent=fmt(w.total_given);
-    $("balMonth").textContent=w.current_month?("Current allocation month: "+w.current_month):"The owner has not allocated coins yet.";
+    $("balMonth").textContent=(w.current_month?("Current allocation month: "+w.current_month):"The owner has not allocated coins yet.")
+      +(mgrExpiryText(w)?" "+mgrExpiryText(w):"");
   }).catch(function(){});
 }
 function loadStats(){
@@ -681,14 +694,21 @@ function mgrMonthNow(){var d=new Date();return d.getFullYear()+"-"+String(d.getM
 function loadManager(){
   var sm=$("mgrSalesMonth");
   api("manager_overview",sm&&sm.value?{month:sm.value}:{}).then(function(r){
-    var sales=(r.sales||[]).filter(function(x){return x.kind==="give_to_reseller";});
+    var sales=r.sales||[];
+    var kindText={allocate:"Allocation received",give_reseller:"Given to reseller",
+      revoke:"Owner took back",expire_return:"⏰ Term ended — unused coins returned to owner",
+      expiry_set:"Expiry updated by owner"};
     $("mgrSalesTotal").textContent="Total given in this view: "+fmt(r.total_given_in_view)+" coins";
     $("managerSales").innerHTML=sales.length?sales.map(function(x){
-      return '<div class="sale"><b>🪙 '+fmt(x.amount)+"</b> to "+esc(x.reseller_name||"Reseller")+
-        " (ID "+esc(x.reseller_rox_id||"")+")<br><span class=\"muted\">"+
-        esc(x.month||"")+" · "+esc(x.created_at?new Date(x.created_at).toLocaleString():"")+
-        " · Balance after: "+fmt(x.balance_after)+"</span></div>";
-    }).join(""):'<p class="muted">No sales yet in this view.</p>';
+      return '<div class="sale"><b>'+esc(kindText[x.kind]||x.kind)+' 🪙 '+fmt(x.amount)+"</b>"
+        +(x.reseller_name?" to "+esc(x.reseller_name)+" (ID "+esc(x.reseller_rox_id||"")+")":"")
+        +"<br><span class=\"muted\">"
+        +esc(x.month||"")+" · "+esc(x.created_at?new Date(x.created_at).toLocaleString():"")
+        +" · Balance after: "+fmt(x.balance_after)
+        +((x.kind==="allocate"||x.kind==="expiry_set")
+          ?(x.expires_at?" · Expires "+esc(new Date(x.expires_at).toLocaleString("en-GB")):" · ♾️ Unlimited"):"")
+        +"</span></div>";
+    }).join(""):'<p class="muted">No history yet in this view.</p>';
     loadMe();
   }).catch(function(e){
     $("managerSales").innerHTML='<p class="muted">'+esc(errText(e))+"</p>";
