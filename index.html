@@ -890,8 +890,95 @@ function errText(e) {
   return ERR_BN[m] || ("সমস্যা হয়েছে: " + m);
 }
 
-var unlockToken = sessionStorage.getItem("rox_admin_unlock") || null;
-function api(action, extra) {
+
+/* ===== Persistent panel session (2026-12-24 login-loop fix) =====
+   Root cause of the repeated login screen: only the 1-hour access
+   token was kept, in per-tab sessionStorage, and the refresh token
+   from the OAuth redirect was thrown away. Closing the tab or
+   waiting an hour forced a fresh Gmail login every time.
+   Fix: keep access+refresh in localStorage under ONE key shared by
+   Owner and Manager panels (same origin), refresh automatically
+   before expiry and on any 401, and sync across tabs so refresh
+   token rotation never reuses an old token. Unlock (password)
+   sessions are separate per panel and also persist; changing a
+   panel password or revoking still kills them server-side. */
+var AUTH_KEY = "rox_panel_auth";
+var refreshToken = null, tokenExpiresAt = 0, refreshPromise = null;
+function saveAuth(a, r, exp) {
+  if (a) token = a;
+  if (r) refreshToken = r;
+  if (exp) tokenExpiresAt = exp;
+  try { localStorage.setItem(AUTH_KEY, JSON.stringify({
+    access_token: token, refresh_token: refreshToken,
+    expires_at: tokenExpiresAt })); } catch (e) {}
+}
+function loadAuth() {
+  try {
+    var s = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    if (s) { token = s.access_token || null;
+      refreshToken = s.refresh_token || null;
+      tokenExpiresAt = s.expires_at || 0; }
+  } catch (e) {}
+  if (!token) { /* migrate pre-fix per-tab token if still around */
+    try { token = sessionStorage.getItem("rox_admin_token") || null; }
+    catch (e) {}
+  }
+}
+function clearAuth() {
+  token = null; refreshToken = null; tokenExpiresAt = 0;
+  try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+  try { sessionStorage.removeItem("rox_admin_token"); } catch (e) {}
+}
+function refreshSession() {
+  if (!refreshToken) return Promise.resolve(false);
+  if (refreshPromise) return refreshPromise;
+  var rt = refreshToken;
+  refreshPromise = fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+    method: "POST",
+    headers: { "apikey": ANON_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: rt })
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (r.ok && j.access_token) {
+        saveAuth(j.access_token, j.refresh_token,
+          Date.now() + ((j.expires_in || 3600) * 1000));
+        return true;
+      }
+      /* Only a definite rejection ends the session; a network or
+         server hiccup keeps it so the next try can succeed. */
+      if (r.status === 400 || r.status === 401) clearAuth();
+      return false;
+    });
+  }).catch(function () { return false; })
+  .then(function (ok) { refreshPromise = null; return ok; });
+  return refreshPromise;
+}
+function ensureToken() {
+  if (token && tokenExpiresAt && tokenExpiresAt - Date.now() > 120000)
+    return Promise.resolve(true);
+  if (refreshToken) return refreshSession();
+  return Promise.resolve(!!token);
+}
+function revokeAuth() {
+  if (!token) return;
+  try { fetch(SUPABASE_URL + "/auth/v1/logout", { method: "POST",
+    headers: { "apikey": ANON_KEY, "Authorization": "Bearer " + token },
+    keepalive: true }).catch(function () {}); } catch (e) {}
+}
+window.addEventListener("storage", function (e) {
+  if (e.key !== AUTH_KEY) return;
+  if (!e.newValue) { token = null; refreshToken = null; tokenExpiresAt = 0; return; }
+  try { var s = JSON.parse(e.newValue);
+    token = s.access_token || token;
+    refreshToken = s.refresh_token || refreshToken;
+    tokenExpiresAt = s.expires_at || tokenExpiresAt; } catch (err) {}
+});
+setInterval(function () { if (refreshToken) ensureToken(); }, 300000);
+loadAuth();
+
+var unlockToken = null;
+try { unlockToken = localStorage.getItem("rox_admin_unlock") || sessionStorage.getItem("rox_admin_unlock") || null; } catch (e) {}
+function apiOnce(action, extra) {
   var body = { action: action };
   if (unlockToken) body.unlock_token = unlockToken;
   if (extra) for (var k in extra) body[k] = extra[k];
@@ -908,16 +995,32 @@ function api(action, extra) {
       if (!r.ok) {
         if (j.error === "password_required") {
           unlockToken = null;
-          sessionStorage.removeItem("rox_admin_unlock");
+          localStorage.removeItem("rox_admin_unlock");
           show("lockView");
         }
-        throw new Error(j.error || ("HTTP " + r.status));
+        var err = new Error(j.error || ("HTTP " + r.status));
+        err.status = r.status;
+        throw err;
       }
       return j;
     });
   });
 }
 
+function api(action, extra, retried) {
+  return ensureToken().then(function () {
+    return apiOnce(action, extra);
+  }).catch(function (e) {
+    if (e && e.message === "unauthorized" && !retried && refreshToken) {
+      return refreshSession().then(function (ok) {
+        if (ok) return api(action, extra, true);
+        clearAuth(); show("loginView"); throw e;
+      });
+    }
+    if (e && e.message === "unauthorized") { clearAuth(); show("loginView"); }
+    throw e;
+  });
+}
 function pageUrl() { return location.origin + location.pathname; }
 
 function login() {
@@ -928,10 +1031,9 @@ function login() {
 function logout() {
   if (typeof waitTimer !== "undefined" && waitTimer) { clearInterval(waitTimer); waitTimer = null; }
   if (typeof loginReqTimer !== "undefined" && loginReqTimer) { clearInterval(loginReqTimer); loginReqTimer = null; }
-  sessionStorage.removeItem("rox_admin_token");
-  sessionStorage.removeItem("rox_admin_unlock");
-  unlockToken = null;
-  token = null; selected = null;
+  revokeAuth(); clearAuth();
+  localStorage.removeItem("rox_admin_unlock");
+  unlockToken = null; selected = null;
   show("loginView");
 }
 function show(id) {
@@ -1065,7 +1167,7 @@ function enterMain() {
 }
 function afterPassword(tokenValue) {
   unlockToken = tokenValue;
-  sessionStorage.setItem("rox_admin_unlock", tokenValue);
+  localStorage.setItem("rox_admin_unlock", tokenValue);
   enterMain();
 }
 
@@ -1111,7 +1213,7 @@ function wirePassword() {
     api("set_admin_password", { new_password: a, current_password: cur }).then(function (r) {
       $("chgPwCurrent").value = ""; $("chgPwNew").value = ""; $("chgPwConfirm").value = "";
       unlockToken = r.unlock_token;
-      sessionStorage.setItem("rox_admin_unlock", r.unlock_token);
+      localStorage.setItem("rox_admin_unlock", r.unlock_token);
       toast("পাসওয়ার্ড বদলে গেছে। শেয়ার করা সবাই লগআউট হয়ে গেছে; নতুন পাসওয়ার্ড না দেওয়া পর্যন্ত তারা ঢুকতে পারবে না।");
       loadShared(); loadLoginRequests();
     }).catch(function (e) { toast(errText(e), true); });
@@ -1124,16 +1226,22 @@ function init() {
   $("searchBox").addEventListener("keydown", function (e) {
     if (e.key === "Enter") loadUsers();
   });
-  if (location.hash && location.hash.indexOf("access_token=") >= 0) {
+  if (location.hash && (location.hash.indexOf("access_token=") >= 0 ||
+      location.hash.indexOf("error") >= 0)) {
     var params = new URLSearchParams(location.hash.slice(1));
     var t = params.get("access_token");
     if (t) {
-      token = t;
-      sessionStorage.setItem("rox_admin_token", t);
+      var expAt = Number(params.get("expires_at") || 0) * 1000;
+      if (!expAt) expAt = Date.now() +
+        (Number(params.get("expires_in") || 3600) * 1000);
+      saveAuth(t, params.get("refresh_token"), expAt);
+    } else if (params.get("error_description") || params.get("error")) {
+      toast("লগইন হয়নি: " + (params.get("error_description") ||
+        params.get("error")), true);
     }
     history.replaceState(null, "", pageUrl());
   }
-  if (!token) token = sessionStorage.getItem("rox_admin_token");
+  ensureToken().then(function () {
   if (!token) { show("loginView"); return; }
   api("me").then(function (me) {
     roles = me.roles || [];
@@ -1150,11 +1258,11 @@ function init() {
   }).catch(function (e) {
     if (e.message === "forbidden") { show("deniedView"); }
     else {
-      sessionStorage.removeItem("rox_admin_token");
-      token = null;
+      if (e.message === "unauthorized") clearAuth();
       show("loginView");
       toast(errText(e), true);
     }
+  });
   });
 }
 
