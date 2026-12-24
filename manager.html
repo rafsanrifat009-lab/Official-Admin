@@ -268,6 +268,22 @@
           <div class="bigbal" id="dashGiven">–</div><span>From owner allocation only</span></div>
       </div>
       <p class="muted" id="dashNote" style="margin-top:10px"></p>
+      <div class="quick-grid">
+        <button onclick="showSection('users')"><b>👥</b>Users</button>
+        <button onclick="showSection('reports');loadReports()"><b>🛟</b>Reports / Support</button>
+        <button onclick="showSection('frames')"><b>👑</b>Frames</button>
+        <button onclick="showSection('badges')"><b>🏅</b>Badges</button>
+        <button onclick="showSection('gifts')"><b>🎁</b>Gifts</button>
+        <button onclick="showSection('entries')"><b>🚀</b>Entries</button>
+        <button onclick="showSection('vip')"><b>💎</b>VIP / SVIP</button>
+        <button onclick="showSection('rooms');loadRoomBackgrounds()"><b>🖼️</b>Room Backgrounds</button>
+        <button onclick="showSection('games');loadGames()"><b>🎮</b>Games / RTP</button>
+        <button onclick="showSection('diamonds');loadDiamonds()"><b>💎</b>Diamonds</button>
+        <button onclick="showSection('payments');loadPayments()"><b>🛒</b>Payments</button>
+        <button onclick="showSection('resellers');loadUsers(true)"><b>🪙</b>Resellers</button>
+        <button onclick="showSection('coins');loadManager()"><b>💰</b>Balance &amp; Sales</button>
+        <button onclick="showSection('audit');loadStats()"><b>📜</b>My Actions</button>
+      </div>
     </section>
 
     <section class="card" data-groups="users resellers">
