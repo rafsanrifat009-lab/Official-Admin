@@ -222,7 +222,7 @@
 
   <section id="lockView" class="card hidden">
     <h2>🔐 Panel password</h2>
-    <p class="muted" id="lockText">Enter the Manager Panel password the owner gave you. The owner must approve each login before you can enter.</p>
+    <p class="muted" id="lockText">Sign in with the verified Gmail and enter the Manager Panel password the owner gave you. You will enter directly.</p>
     <label>Password</label>
     <div class="row"><input id="unlockPw" type="password" autocomplete="current-password">
     <button class="ghost narrow" type="button" onclick="togglePw(this)">👁 Show</button></div>
@@ -230,11 +230,6 @@
     <button class="ghost" onclick="logout()" style="width:100%;margin-top:8px">Sign out</button>
   </section>
 
-  <section id="waitView" class="card hidden">
-    <h2>⏳ Waiting for owner approval</h2>
-    <p class="muted" id="waitText">Your request has been sent to the owner. Keep this page open — you will enter automatically when the owner approves. The request expires in 10 minutes.</p>
-    <button class="ghost" onclick="logout()" style="width:100%;margin-top:12px">Sign out</button>
-  </section>
 
   <main id="mainView" class="hidden">
     <div class="row"><button class="ghost narrow" onclick="refreshAll()">↻ Refresh</button>
@@ -396,6 +391,7 @@ var ERR={
  item_required:"Select an item first.", gift_required:"Select a gift first.",
  bad_amount:"Enter a valid coin amount.", bad_status:"Invalid status.",
  manager_gmail_mismatch: "This Gmail is not the verified Manager Gmail. Sign in with the verified Gmail the owner saved.",
+ manager_gmail_not_set: "The owner has not verified a Manager Gmail yet. Ask the owner to save it in the Owner Panel (Manager tab).",
   bad_gmail: "Enter a valid Gmail, like manager@gmail.com.",
   wrong_password:"Wrong password.", password_required:"Please unlock with the panel password.",
  manager_password_not_set:"The owner has not set the Manager Panel password yet. Ask the owner to set it in the Owner Panel (Manager tab).",
@@ -423,28 +419,11 @@ function api(action,extra){
 function pageUrl(){return location.origin+location.pathname;}
 function login(){location.href=SUPABASE_URL+"/auth/v1/authorize?provider=google&redirect_to="+encodeURIComponent(pageUrl());}
 function logout(){
-  if(waitTimer){clearInterval(waitTimer);waitTimer=null;}
   sessionStorage.removeItem("rox_manager_token");sessionStorage.removeItem("rox_manager_unlock");
   unlockToken=null;token=null;selected=null;$("roleLine").textContent="";show("loginView");
 }
-function show(id){["loginView","deniedView","lockView","waitView","mainView"].forEach(function(v){$(v).classList.toggle("hidden",v!==id);});}
+function show(id){["loginView","deniedView","lockView","mainView"].forEach(function(v){$(v).classList.toggle("hidden",v!==id);});}
 function togglePw(btn){var i=$("unlockPw");var s=i.type==="password";i.type=s?"text":"password";btn.textContent=s?"🙈 Hide":"👁 Show";i.focus();}
-var waitTimer=null;
-function startWaiting(requestToken,emailStatus){
-  show("waitView");
-  $("waitText").textContent="Gmail and password are correct. "+
-    (emailStatus==="sent"?"An approval email was sent to the owner’s Gmail. ":"The approval request was sent to the owner. ")+
-    "Keep this page open — you will enter automatically when the owner approves. The request expires in 10 minutes.";
-  if(waitTimer)clearInterval(waitTimer);
-  function poll(){
-    api("login_request_status",{request_token:requestToken}).then(function(r){
-      if(r.status==="approved"&&r.unlock_token){clearInterval(waitTimer);waitTimer=null;afterPassword(r.unlock_token);}
-      else if(r.status==="rejected"){clearInterval(waitTimer);waitTimer=null;$("waitText").textContent="The owner did not approve this login.";}
-      else if(r.status==="expired"||r.status==="not_found"||r.status==="consumed"){clearInterval(waitTimer);waitTimer=null;$("waitText").textContent="The request expired. Sign out and log in again.";}
-    }).catch(function(){});
-  }
-  poll();waitTimer=setInterval(poll,4000);
-}
 function afterPassword(t){unlockToken=t;sessionStorage.setItem("rox_manager_unlock",t);enterMain();}
 function showSection(name){
   currentSection=name;
@@ -759,20 +738,8 @@ function init(){
     if(!pw){toast("Enter the password.",true);return;}
     api("unlock_manager",{password:pw}).then(function(r){
       $("unlockPw").value="";
-      if(r.pending&&r.request_token){startWaiting(r.request_token,r.email_status);return;}
       afterPassword(r.unlock_token);
-    }).catch(function(e){
-      if(e.message==="unknown_action"){
-        // Server update pending: fall back to the old shared password.
-        api("unlock_admin",{password:pw}).then(function(r){
-          $("unlockPw").value="";
-          if(r.pending&&r.request_token){startWaiting(r.request_token,r.email_status);return;}
-          afterPassword(r.unlock_token);
-        }).catch(function(e2){toast(errText(e2),true);});
-        return;
-      }
-      toast(errText(e),true);
-    });
+    }).catch(function(e){toast(errText(e),true);});
   });
   $("unlockPw").addEventListener("keydown",function(e){if(e.key==="Enter")$("unlockBtn").click();});
   if(location.hash&&location.hash.indexOf("access_token=")>=0){
@@ -792,7 +759,7 @@ function init(){
     }
     $("roleLine").textContent=(isOwner?"👑 Owner":"🧑‍💼 Manager")+(me.name?" · "+me.name:"")+
       (me.special_id?" · ID "+me.special_id:(me.rox_id?" · ID "+me.rox_id:""));
-    if(isOwner)$("lockText").textContent="Owner: enter the Manager Panel password or your Owner Panel password. No approval needed.";
+    if(isOwner)$("lockText").textContent="Owner: enter the Manager Panel password or your Owner Panel password.";
     if("manager_password_set" in me){
       if(me.manager_unlocked){enterMain();return;}
       if(!me.manager_password_set&&isOwner){

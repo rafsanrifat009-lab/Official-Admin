@@ -650,8 +650,8 @@
       <div id="managerOwnerBox">
         <h2>📧 Manager Gmail verify (owner only)</h2>
         <p class="muted">Enter the manager's Gmail here. After saving, only
-        that exact Gmail can enter the Manager Panel (with the Manager role,
-        the panel password and your approval). Changing the Gmail logs the
+        that exact Gmail can enter the Manager Panel (with the Manager role
+        and the panel password only — no approval request). Changing the Gmail logs the
         old manager out immediately.</p>
         <p class="muted" id="mgrGmailStatus">Checking saved Gmail…</p>
         <div class="row" style="margin-top:8px">
@@ -835,6 +835,7 @@ var ERR_BN = {
   bad_scope: "ভুল ব্যানের ধরন।",
   bad_role: "ভুল ভূমিকা।",
   bad_gmail: "সঠিক Gmail লিখুন, যেমন manager@gmail.com।",
+  manager_gmail_not_set: "ম্যানেজারের Gmail এখনো ভেরিফাই করা হয়নি। Manager ট্যাবে Gmail সেভ করুন।",
   manager_gmail_mismatch: "এই Gmail ম্যানেজারের ভেরিফাই করা Gmail নয়। ভেরিফাই করা Gmail দিয়ে ঢুকুন।",
   role_not_saved: "ভূমিকা সেভ হয়নি, আবার চেষ্টা করুন।",
   not_a_manager: "This user is not a manager. Select the user and give the Manager role first.",
@@ -933,7 +934,7 @@ var loginReqTimer = null;
 function loadLoginRequests() {
   if (!isOwner) return;
   api("list_login_requests").then(function (r) {
-    var reqs = r.requests || [];
+    var reqs = (r.requests || []).filter(function(q){return q.scope!=="manager";});
     $("loginReqBadge").textContent = reqs.length ? "(" + reqs.length + " জন অপেক্ষা করছে)" : "";
     if (!reqs.length) {
       $("loginReqList").innerHTML = "<p class=\"muted\">কেউ অপেক্ষা করছে না।</p>";
@@ -1272,7 +1273,7 @@ function setManagerPassword(){
   var a=$("mgrPwNew").value, b=$("mgrPwConfirm").value;
   if(!a||a.length<8){toast("Password must be at least 8 characters.",true);return;}
   if(a!==b){toast("The two passwords do not match.",true);return;}
-  if(!confirm("Set/change the Manager Panel password? The manager will be logged out everywhere immediately and can only enter again with the new password and your approval."))return;
+  if(!confirm("Set/change the Manager Panel password? The manager will be logged out everywhere immediately and can only enter again with the verified Gmail and the new password."))return;
   api("set_manager_password",{new_password:a}).then(function(r){
     $("mgrPwNew").value="";$("mgrPwConfirm").value="";
     toast("Done. Manager Panel password changed — old manager logged out ("+
