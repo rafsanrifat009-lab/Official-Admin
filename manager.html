@@ -793,11 +793,11 @@ function visualTheme(item, kind) {
 }
 function sceneryHtml(item, kind) {
   var t = visualTheme(item, kind), n = String(item.name || "").toLowerCase();
-  var upImg = /^https?:\/\//.test(String(item.asset_url || "")) ? String(item.asset_url) : "";
+  var upImg = /^https?:\/\//.test(String(item.asset_url || item.icon_url || "")) ? String(item.asset_url || item.icon_url) : "";
   var style = "--c1:" + t.c1 + ";--c2:" + t.c2;
   if (kind === "entry") return '<div class="scenery entry-scenery" style="' + style + '"><div class="floor"></div>' +
     '<div class="entry-banner"><div class="entry-avatar">R</div><div class="entry-text"><b>ROX User</b><span>entered the room · ' + esc(t.ribbon) + '</span></div>' + ((upImg || heroImg(t.emoji)) ? '<img class="entry-hero-img" alt="" src="' + esc(upImg || heroImg(t.emoji)) + '">' : '<div class="entry-hero">' + esc(t.emoji) + '</div>') + '</div></div>';
-  if (kind === "gift") return '<div class="scenery" style="' + style + '"><div class="floor"></div>' + (heroImg(t.emoji) ? '<img class="gift-hero-img" alt="" src="' + heroImg(t.emoji) + '">' : '<div class="gift-hero">' + esc(t.emoji) + '</div>') + '<div class="gift-coins">🪙 💎 🪙</div></div>';
+  if (kind === "gift") return '<div class="scenery" style="' + style + '"><div class="floor"></div>' + ((upImg || heroImg(t.emoji)) ? '<img class="gift-hero-img" alt="" src="' + esc(upImg || heroImg(t.emoji)) + '">' : '<div class="gift-hero">' + esc(t.emoji) + '</div>') + '<div class="gift-coins">🪙 💎 🪙</div></div>';
   var img = upImg || t.vipImg || (/family/.test(n) ? FAMILY_FRAME_IMG : (/top\s*1/.test(n) ? TOP1_FRAME_IMG : ""));
   return '<div class="scenery frame-scenery" style="' + style + '"><div class="floor"></div><div class="frame-stage">' +
     ((t.wings && !img) ? '<span class="frame-wing left">🪽</span><span class="frame-wing right">🪽</span>' : "") +
@@ -858,7 +858,7 @@ function loadCatalog(){
     for(var sv=1;sv<=12;sv++)vipFallback.push({name:"SVIP "+sv+" Frame",category:"frame",asset_url:"svipframe:"+sv,coin_price:0,duration_days:30,preview_only:true});
     renderVisualGrid("frameGrid","frameSelect",
       mergePreview(frames,FALLBACK_FRAMES.concat(vipFallback)),"frame","No frames yet");
-    renderVisualGrid("giftGrid","giftSelect",mergePreview(c.gifts||[],FALLBACK_GIFTS),"gift","No gifts yet");
+    renderVisualGrid("giftGrid","giftSelect",mergePreview((c.gifts||[]).filter(function(g){return g.is_active!==false||!/^https?:/.test(String(g.icon_url||""));}),FALLBACK_GIFTS),"gift","No gifts yet");
     var vipItems=frames.filter(function(i){return /\b(vip|svip)\s*\d+/i.test(i.name)||/vipframe:|svipframe:/.test(String(i.asset_url||""));});
     renderVisualGrid("vipGrid","vipSelect",mergePreview(vipItems,vipFallback),"vip","No VIP frames yet");
     var catNames={frame:"Frame",entry:"Entry",bubble:"Bubble",profile_card:"Profile Card",special_id:"Special ID"};

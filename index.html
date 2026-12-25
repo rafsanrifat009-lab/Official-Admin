@@ -267,9 +267,9 @@
         <button data-nav="manager" onclick="showSection('manager');loadManager()">🧑‍💼 Manager</button>
         <button data-nav="frames" onclick="showSection('frames');loadCustomItems('frame')">👑 Frames</button>
         <button data-nav="badges" onclick="showSection('badges');loadCustomBadges()">🏅 Badge</button>
-        <button data-nav="gifts" onclick="showSection('gifts')">🎁 Gifts</button>
+        <button data-nav="gifts" onclick="showSection('gifts');loadCustomItems('gift')">🎁 Gifts</button>
         <button data-nav="entries" onclick="showSection('entries');loadCustomItems('entry')">🚀 Entries</button>
-        <button data-nav="vip" onclick="showSection('vip')">💎 VIP Frames</button>
+        <button data-nav="vip" onclick="showSection('vip');loadCustomItems('vipframe')">💎 VIP Frames</button>
         <button data-nav="rooms" onclick="showSection('rooms')">🖼️ Rooms / Backgrounds</button>
         <button data-nav="games" onclick="showSection('games')">🎮 Games</button>
         <button data-nav="diamonds" onclick="showSection('diamonds')">💎 Diamonds</button>
@@ -294,9 +294,9 @@
         <button onclick="showSection('manager');loadManager()"><b>🧑‍💼</b>Manager</button>
         <button onclick="showSection('frames');loadCustomItems('frame')"><b>👑</b>Frames</button>
         <button onclick="showSection('badges');loadCustomBadges()"><b>🏅</b>Badge</button>
-        <button onclick="showSection('gifts')"><b>🎁</b>Gifts</button>
+        <button onclick="showSection('gifts');loadCustomItems('gift')"><b>🎁</b>Gifts</button>
         <button onclick="showSection('entries');loadCustomItems('entry')"><b>🚀</b>Entries</button>
-        <button onclick="showSection('vip')"><b>💎</b>VIP Frames</button>
+        <button onclick="showSection('vip');loadCustomItems('vipframe')"><b>💎</b>VIP Frames</button>
         <button onclick="showSection('rooms')"><b>🖼️</b>Room Backgrounds</button>
         <button onclick="showSection('games')"><b>🎮</b>Game Server</button>
         <button onclick="showSection('diamonds')"><b>💎</b>Diamonds</button>
@@ -555,6 +555,21 @@
       <select id="giftSelect" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Loading…</option></select>
       <div style="height:10px"></div>
       <button onclick="grantGift()" style="width:100%">Give Gift</button>
+      <hr style="border-color:#ffffff22;margin:18px 0">
+      <h3 style="margin:0 0 6px">🎁 Create New Gift</h3>
+      <p class="muted">Upload an image, give it a name and coin price, and create it. It will appear in the gift list above, in the Manager Panel, and in the app gift panel. Receiver gets 40% Diamonds, same as other gifts.</p>
+      <label>Choose an image (PNG / JPG / WebP)</label>
+      <input id="giftCreatorPhoto" type="file" accept="image/*" onchange="onCreatorPhoto('gift',this)">
+      <img id="giftCreatorPreview" class="bg-preview hidden" alt="Gift preview" style="max-width:160px">
+      <p class="muted" id="giftCreatorInfo" style="margin-top:6px"></p>
+      <label>Gift name</label>
+      <input id="giftCreatorName" placeholder="e.g. ROX Legend Gift" maxlength="60">
+      
+      <label>Gift price (coins)</label>
+      <input id="giftCreatorPrice" type="number" min="1" step="1" value="1000">
+      <div style="height:12px"></div>
+      <button id="giftCreatorBtn" onclick="createCatalogItem('gift')" style="width:100%">Create Gift</button>
+      <div id="giftCustomList"><p class="muted" style="margin-top:12px">Loading…</p></div>
     </section>
 
     <section class="card" data-groups="entries">
@@ -602,6 +617,23 @@
       <input id="vipDays" type="number" value="0" min="0">
       <div style="height:10px"></div>
       <button onclick="grantVip()" style="width:100%">Give VIP Frame</button>
+      <hr style="border-color:#ffffff22;margin:18px 0">
+      <h3 style="margin:0 0 6px">💎 Create New VIP Frame</h3>
+      <p class="muted">Upload a frame image and create a new VIP frame. Name it like "VIP 13 Frame" so it appears in the VIP list above. PNG with transparent centre looks best.</p>
+      <label>Choose an image (PNG / JPG / WebP)</label>
+      <input id="vipframeCreatorPhoto" type="file" accept="image/*" onchange="onCreatorPhoto('vipframe',this)">
+      <img id="vipframeCreatorPreview" class="bg-preview hidden" alt="VIP Frame preview" style="max-width:160px">
+      <p class="muted" id="vipframeCreatorInfo" style="margin-top:6px"></p>
+      <label>VIP Frame name</label>
+      <input id="vipframeCreatorName" placeholder="e.g. ROX Legend VIP Frame" maxlength="60">
+      
+      <label>Price in Store (coins, 0 = free)</label>
+      <input id="vipframeCreatorPrice" type="number" min="0" step="1" value="0">
+      <label>Duration (days, empty/0 = permanent)</label>
+      <input id="vipframeCreatorDays" type="number" min="0" step="1" value="30">
+      <div style="height:12px"></div>
+      <button id="vipframeCreatorBtn" onclick="createCatalogItem('vipframe')" style="width:100%">Create VIP Frame</button>
+      <div id="vipframeCustomList"><p class="muted" style="margin-top:12px">Loading…</p></div>
     </section>
 
     <section class="card" id="usersCard" data-groups="users coins frames gifts entries vip">
@@ -910,6 +942,8 @@ function toast(msg, isErr) {
   toastTimer = setTimeout(function () { t.style.display = "none"; }, 4500);
 }
 var ERR_EN = {
+  gift_name_taken: "A gift with this name already exists. Choose another name.",
+  builtin_gift_protected: "Built-in gifts cannot be deleted.",
   badge_name_taken: "A badge with this name already exists. Choose another name.",
   item_name_taken: "An item with this name already exists in this category. Choose another name.",
   bad_name: "Enter a valid name (1-60 characters).",
@@ -1645,11 +1679,11 @@ function visualTheme(item, kind) {
 }
 function sceneryHtml(item, kind) {
   var t = visualTheme(item, kind), n = String(item.name || "").toLowerCase();
-  var upImg = /^https?:\/\//.test(String(item.asset_url || "")) ? String(item.asset_url) : "";
+  var upImg = /^https?:\/\//.test(String(item.asset_url || item.icon_url || "")) ? String(item.asset_url || item.icon_url) : "";
   var style = "--c1:" + t.c1 + ";--c2:" + t.c2;
   if (kind === "entry") return '<div class="scenery entry-scenery" style="' + style + '"><div class="floor"></div>' +
     '<div class="entry-banner"><div class="entry-avatar">R</div><div class="entry-text"><b>ROX User</b><span>Entered the room · ' + esc(t.ribbon) + '</span></div>' + ((upImg || heroImg(t.emoji)) ? '<img class="entry-hero-img" alt="" src="' + esc(upImg || heroImg(t.emoji)) + '">' : '<div class="entry-hero">' + esc(t.emoji) + '</div>') + '</div></div>';
-  if (kind === "gift") return '<div class="scenery" style="' + style + '"><div class="floor"></div>' + (heroImg(t.emoji) ? '<img class="gift-hero-img" alt="" src="' + heroImg(t.emoji) + '">' : '<div class="gift-hero">' + esc(t.emoji) + '</div>') + '<div class="gift-coins">🪙 💎 🪙</div></div>';
+  if (kind === "gift") return '<div class="scenery" style="' + style + '"><div class="floor"></div>' + ((upImg || heroImg(t.emoji)) ? '<img class="gift-hero-img" alt="" src="' + esc(upImg || heroImg(t.emoji)) + '">' : '<div class="gift-hero">' + esc(t.emoji) + '</div>') + '<div class="gift-coins">🪙 💎 🪙</div></div>';
   var img = upImg || t.vipImg || (/family/.test(n) ? FAMILY_FRAME_IMG : (/top\s*1/.test(n) ? TOP1_FRAME_IMG : ""));
   return '<div class="scenery frame-scenery" style="' + style + '"><div class="floor"></div><div class="frame-stage">' +
     ((t.wings && !img) ? '<span class="frame-wing left">🪽</span><span class="frame-wing right">🪽</span>' : "") +
@@ -1718,7 +1752,7 @@ function loadCatalog() {
       mergePreview(frames, FALLBACK_FRAMES.filter(function (i) { return !/svip/i.test(i.name); })),
       "frame", "No frames");
     renderVisualGrid("giftGrid", "giftSelect",
-      mergePreview(c.gifts || [], FALLBACK_GIFTS), "gift", "No gifts");
+      mergePreview((c.gifts || []).filter(function (g) { return g.is_active !== false || !/^https?:/.test(String(g.icon_url || "")); }), FALLBACK_GIFTS), "gift", "No gifts");
     var entries = catalog.filter(function (i) { return i.category === "entry"; });
     renderVisualGrid("entryGrid", "entrySelect",
       mergePreview(entries, FALLBACK_ENTRIES), "entry", "No entries");
@@ -1809,7 +1843,14 @@ function createCatalogItem(kind) {
     $(kind + "CreatorInfo").textContent = "";
     if (kind === "badge") loadCustomBadges(); else { loadCustomItems(kind); loadCatalog(); }
   };
-  if (kind === "badge") {
+  if (kind === "gift") {
+    var gprice = parseInt($("giftCreatorPrice").value, 10);
+    if (!gprice || gprice <= 0) { toast("Enter a coin price for the gift.", true); done(); return; }
+    api("create_gift", { name: name, image_base64: creatorPhotos[kind].base64,
+      content_type: creatorPhotos[kind].content_type, coin_price: gprice })
+      .then(function () { ok("Gift created. It is now in the gift list and in the app."); })
+      .catch(function (e) { toast(errText(e), true); }).then(done);
+  } else if (kind === "badge") {
     api("create_badge", { name: name, image_base64: creatorPhotos[kind].base64,
       content_type: creatorPhotos[kind].content_type })
       .then(function () { ok("Badge created. You can give it by ID below."); })
@@ -1817,12 +1858,12 @@ function createCatalogItem(kind) {
   } else {
     var price = parseInt($(kind + "CreatorPrice").value, 10);
     var days = parseInt($(kind + "CreatorDays").value, 10);
-    api("create_catalog_item", { category: kind, name: name,
+    api("create_catalog_item", { category: kind === "vipframe" ? "frame" : kind, name: name,
       image_base64: creatorPhotos[kind].base64,
       content_type: creatorPhotos[kind].content_type,
       coin_price: isNaN(price) || price < 0 ? 0 : price,
       duration_days: isNaN(days) || days <= 0 ? null : days })
-      .then(function () { ok((kind === "frame" ? "Frame" : "Entry") + " created. It is now in the list above and in the app Store."); })
+      .then(function () { ok((kind === "vipframe" ? "VIP Frame" : kind === "frame" ? "Frame" : "Entry") + " created. It is now in the list above and in the app Store."); })
       .catch(function (e) { toast(errText(e), true); }).then(done);
   }
 }
@@ -1865,9 +1906,21 @@ function deleteCustomBadge(idx) { var b = customBadgeRows[idx]; if (!b) return;
     .catch(function (e) { toast(errText(e), true); }); }
 function loadCustomItems(kind) {
   api("catalog").then(function (c) {
-    var rows = (c.store_items || []).filter(function (i) {
-      return i.category === kind && /^https?:/.test(String(i.asset_url || ""));
-    });
+    var rows;
+    if (kind === "gift") {
+      rows = (c.gifts || []).filter(function (i) {
+        return /^https?:/.test(String(i.icon_url || ""));
+      }).map(function (i) { return Object.assign({}, i, { asset_url: i.icon_url }); });
+    } else if (kind === "vipframe") {
+      rows = (c.store_items || []).filter(function (i) {
+        return i.category === "frame" && /\b(vip|svip)\b/i.test(i.name) &&
+          /^https?:/.test(String(i.asset_url || ""));
+      });
+    } else {
+      rows = (c.store_items || []).filter(function (i) {
+        return i.category === kind && /^https?:/.test(String(i.asset_url || ""));
+      });
+    }
     customItemRows[kind] = rows;
     var el = $(kind + "CustomList"); if (!el) return;
     if (!rows.length) { el.innerHTML = '<p class="muted" style="margin-top:12px">No uploaded ' + kind + 's yet.</p>'; return; }
@@ -1883,7 +1936,7 @@ function loadCustomItems(kind) {
 }
 function deleteCustomItem(kind, idx) { var b = customItemRows[kind][idx]; if (!b) return;
   if (!confirm('Delete "' + b.name + '"? If users already own it, it will only be deactivated.')) return;
-  api("delete_catalog_item", { id: b.id })
+  api(kind === "gift" ? "delete_gift" : "delete_catalog_item", { id: b.id })
     .then(function (r) { toast(r && r.deactivated ? "Users own this — deactivated instead of deleted." : "Deleted."); loadCustomItems(kind); loadCatalog(); })
     .catch(function (e) { toast(errText(e), true); }); }
 
