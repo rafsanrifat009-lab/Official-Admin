@@ -239,7 +239,7 @@
       <button data-nav="users" onclick="showSection('users')">👥 Users</button>
       <button data-nav="reports" onclick="showSection('reports');loadReports()">🛟 Reports / Support</button>
       <button data-nav="frames" onclick="showSection('frames')">👑 Frames</button>
-      <button data-nav="badges" onclick="showSection('badges')">🏅 Badges</button>
+      <button data-nav="badges" onclick="showSection('badges');loadCustomBadges()">🏅 Badges</button>
       <button data-nav="gifts" onclick="showSection('gifts')">🎁 Gifts</button>
       <button data-nav="entries" onclick="showSection('entries')">🚀 Entries</button>
       <button data-nav="vip" onclick="showSection('vip')">💎 VIP / SVIP</button>
@@ -272,7 +272,7 @@
         <button onclick="showSection('users')"><b>👥</b>Users</button>
         <button onclick="showSection('reports');loadReports()"><b>🛟</b>Reports / Support</button>
         <button onclick="showSection('frames')"><b>👑</b>Frames</button>
-        <button onclick="showSection('badges')"><b>🏅</b>Badges</button>
+        <button onclick="showSection('badges');loadCustomBadges()"><b>🏅</b>Badges</button>
         <button onclick="showSection('gifts')"><b>🎁</b>Gifts</button>
         <button onclick="showSection('entries')"><b>🚀</b>Entries</button>
         <button onclick="showSection('vip')"><b>💎</b>VIP / SVIP</button>
@@ -387,6 +387,10 @@
       <label>User ROX ID / Special ID</label><input id="groupAdminBadgeUserId" placeholder="e.g. 100">
       <button onclick="grantBadgeById('groupAdminBadgeUserId','ROX Group Admin')" style="width:100%;margin-top:12px">Give ROX Group Admin badge</button>
       <button onclick="removeBadgeById('groupAdminBadgeUserId','ROX Group Admin')" style="width:100%;margin-top:8px;background:#7f1d1d">Remove ROX Group Admin badge</button>
+      <hr style="border:0;border-top:1px solid #3b2566;margin:18px 0">
+      <h3 style="margin:0 0 6px">🏅 New badges created by Owner</h3>
+      <p class="muted">Badges the Owner creates in the Owner Panel appear here automatically. Give or remove them by ID, same as above.</p>
+      <div id="customBadgeList"><p class="muted">Loading…</p></div>
     </section>
 
     <section class="card" data-groups="frames">
@@ -789,11 +793,12 @@ function visualTheme(item, kind) {
 }
 function sceneryHtml(item, kind) {
   var t = visualTheme(item, kind), n = String(item.name || "").toLowerCase();
+  var upImg = /^https?:\/\//.test(String(item.asset_url || "")) ? String(item.asset_url) : "";
   var style = "--c1:" + t.c1 + ";--c2:" + t.c2;
   if (kind === "entry") return '<div class="scenery entry-scenery" style="' + style + '"><div class="floor"></div>' +
-    '<div class="entry-banner"><div class="entry-avatar">R</div><div class="entry-text"><b>ROX User</b><span>entered the room · ' + esc(t.ribbon) + '</span></div>' + (heroImg(t.emoji) ? '<img class="entry-hero-img" alt="" src="' + heroImg(t.emoji) + '">' : '<div class="entry-hero">' + esc(t.emoji) + '</div>') + '</div></div>';
+    '<div class="entry-banner"><div class="entry-avatar">R</div><div class="entry-text"><b>ROX User</b><span>entered the room · ' + esc(t.ribbon) + '</span></div>' + ((upImg || heroImg(t.emoji)) ? '<img class="entry-hero-img" alt="" src="' + esc(upImg || heroImg(t.emoji)) + '">' : '<div class="entry-hero">' + esc(t.emoji) + '</div>') + '</div></div>';
   if (kind === "gift") return '<div class="scenery" style="' + style + '"><div class="floor"></div>' + (heroImg(t.emoji) ? '<img class="gift-hero-img" alt="" src="' + heroImg(t.emoji) + '">' : '<div class="gift-hero">' + esc(t.emoji) + '</div>') + '<div class="gift-coins">🪙 💎 🪙</div></div>';
-  var img = t.vipImg || (/family/.test(n) ? FAMILY_FRAME_IMG : (/top\s*1/.test(n) ? TOP1_FRAME_IMG : ""));
+  var img = upImg || t.vipImg || (/family/.test(n) ? FAMILY_FRAME_IMG : (/top\s*1/.test(n) ? TOP1_FRAME_IMG : ""));
   return '<div class="scenery frame-scenery" style="' + style + '"><div class="floor"></div><div class="frame-stage">' +
     ((t.wings && !img) ? '<span class="frame-wing left">🪽</span><span class="frame-wing right">🪽</span>' : "") +
     '<div class="frame-avatar">R</div>' +
@@ -845,7 +850,7 @@ function mergePreview(serverItems,fallback){
 }
 function loadCatalog(){
   api("catalog").then(function(c){
-    catalog=c.store_items||[];
+    catalog=(c.store_items||[]).filter(function(i){return i.is_active!==false||!/^https?:/.test(String(i.asset_url||""));});
     var frames=catalog.filter(function(i){return i.category==="frame";}).sort(function(a,b){
       var pin=function(n){return n==="Family Frame"?0:n==="TOP 1 Frame"?1:2;};return pin(a.name)-pin(b.name);});
     var vipFallback=[];
@@ -900,6 +905,36 @@ function removeBadgeById(inputId,badge){
     .then(function(r){toast(r&&r.removed?badge+" badge removed.":"This ID does not have that badge.");})
     .catch(function(e){toast(errText(e),true);});
 }
+var customBadgeRows=[];
+var BUILTIN_BADGES=["ROX Official","ROX Official Assistant","ROX Group owner","ROX Group Admin"];
+function loadCustomBadges(){
+  api("list_badges").then(function(r){
+    customBadgeRows=(r.badges||[]).filter(function(b){return BUILTIN_BADGES.indexOf(b.name)<0;});
+    var el=$("customBadgeList");if(!el)return;
+    if(!customBadgeRows.length){el.innerHTML='<p class="muted">No new badges yet. The Owner can create one in the Owner Panel → Badge → Create New Badge.</p>';return;}
+    el.innerHTML=customBadgeRows.map(function(b,idx){
+      var img=(b.asset_url&&/^https?:/.test(b.asset_url))?'<img src="'+esc(b.asset_url)+'" alt="" style="width:72px;height:72px;object-fit:contain;border-radius:14px;background:#160a2e">':'<div style="font-size:44px">🏅</div>';
+      return '<div style="border:1px solid #3b2566;border-radius:14px;padding:12px;margin-top:12px;text-align:center">'+img
+        +'<div style="font-weight:800;margin-top:6px">'+esc(b.name)+'</div>'
+        +'<p class="muted">'+(b.is_active===false?"Inactive · ":"")+"Holders: "+fmt(b.holder_count||0)+'</p>'
+        +'<label style="text-align:left">User ROX ID / Special ID</label><input id="customBadgeUserId-'+idx+'" placeholder="e.g. 100">'
+        +'<button onclick="grantCustomBadge('+idx+')" style="width:100%;margin-top:10px">Give '+esc(b.name)+' badge</button>'
+        +'<button onclick="removeCustomBadge('+idx+')" style="width:100%;margin-top:8px;background:#7f1d1d">Remove '+esc(b.name)+' badge</button></div>';
+    }).join("");
+  }).catch(function(e){var el=$("customBadgeList");if(el)el.innerHTML='<p class="muted">'+esc(errText(e))+"</p>";});
+}
+function grantCustomBadge(idx){var b=customBadgeRows[idx];if(!b)return;
+  var uid=$("customBadgeUserId-"+idx).value.trim();if(!uid){toast("Enter a user ID first.",true);return;}
+  api("grant_badge",{rox_id:uid,badge:b.name})
+    .then(function(r){toast(r&&r.already?"This ID already has that badge; it will not be sent again.":b.name+" badge given.");loadCustomBadges();})
+    .catch(function(e){toast(errText(e),true);});}
+function removeCustomBadge(idx){var b=customBadgeRows[idx];if(!b)return;
+  var uid=$("customBadgeUserId-"+idx).value.trim();if(!uid){toast("Enter a user ID first.",true);return;}
+  if(!confirm("Remove the "+b.name+" badge from this ID?"))return;
+  api("remove_badge",{rox_id:uid,badge:b.name})
+    .then(function(r){toast(r&&r.removed?b.name+" badge removed.":"This ID does not have that badge.");loadCustomBadges();})
+    .catch(function(e){toast(errText(e),true);});}
+
 function grantItem(kind){
   var uid=$(kind+"UserId").value.trim();
   if(!uid){toast("Enter the user ROX / Special ID.",true);return;}
