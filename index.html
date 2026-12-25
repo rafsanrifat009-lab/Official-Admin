@@ -274,6 +274,7 @@
         <button data-nav="games" onclick="showSection('games')">🎮 Games</button>
         <button data-nav="diamonds" onclick="showSection('diamonds')">💎 Diamonds</button>
         <button data-nav="login" onclick="showSection('login')">🔐 Login / Sharing</button>
+        <button data-nav="notice" onclick="showSection('notice')">📢 Official Notice</button>
         <button data-nav="audit" onclick="showSection('audit')">📜 Audit</button>
       </div>
       <div class="section-head"><h2 id="sectionTitle">🏠 Dashboard</h2>
@@ -301,6 +302,7 @@
         <button onclick="showSection('games')"><b>🎮</b>Game Server</button>
         <button onclick="showSection('diamonds')"><b>💎</b>Diamonds</button>
         <button onclick="showSection('login')"><b>🔐</b>Login / Sharing</button>
+        <button onclick="showSection('notice')"><b>📢</b>Official Notice</button>
         <button onclick="showSection('audit')"><b>📜</b>Audit log</button>
       </div>
     </div>
@@ -857,7 +859,8 @@
       <h2>📜 Recent Actions (Audit log)</h2>
       <div id="auditList" class="audit"><p class="muted">Loading…</p></div>
     </section>
-  </main>
+  <section class="card" data-groups="notice"><h2>📢 Official Notice</h2><p class="muted">This notice will go to every user in the app chat named <b>Official Service</b>, with the ROX notification tone.</p><label>Notice title</label><input id="officialNoticeTitle" placeholder="e.g. ROX update" maxlength="120"><label>Notice message</label><textarea id="officialNoticeBody" placeholder="Write the official notice…" rows="5" maxlength="2000"></textarea><button onclick="sendOfficialNotice()" style="width:100%;margin-top:12px">Send to Official Service chat</button></section>
+</main>
 </div>
 <div id="toast" class="toast"></div>
 
@@ -878,6 +881,7 @@ var SECTION_INFO = {
   games: ["🎮 Game Server", "Game totals, RTP, pause/resume and round history."],
   diamonds: ["💎 Diamonds", "Diamond exchange requests and the Admin Diamond Vault."],
   login: ["🔐 Login / Sharing", "Login approvals, people you shared with, and changing the owner password."],
+  notice: ["📢 Official Notice", "Send a notice to every user in the Official Service chat."],
   audit: ["📜 Audit log", "Record of all recent Admin actions."]
 };
 function applySectionVisibility() {
@@ -2982,6 +2986,7 @@ function deleteRoomBackground(idx, btn) {
 }
 
 init();
+function sendOfficialNotice(){var title=$("officialNoticeTitle").value.trim();var body=$("officialNoticeBody").value.trim();if(!title||!body){toast("Write notice title and message first.",true);return;}ensureToken().then(function(){return fetch(SUPABASE_URL+"/rest/v1/rpc/send_system_notice",{method:"POST",headers:{"apikey":ANON_KEY,"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({p_title:title,p_body:body,p_user:null})});}).then(function(r){return r.json().catch(function(){return{};}).then(function(j){if(!r.ok)throw new Error(j.message||j.error||("HTTP "+r.status));return j;});}).then(function(j){$("officialNoticeTitle").value="";$("officialNoticeBody").value="";toast("Official notice sent to "+(j.sent_to||0)+" users in Official Service chat.");}).catch(function(e){toast(errText(e),true);});}
 </script>
 </body>
 </html>

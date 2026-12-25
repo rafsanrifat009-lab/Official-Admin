@@ -249,6 +249,7 @@
       <button data-nav="payments" onclick="showSection('payments');loadPayments()">🛒 Payments</button>
       <button data-nav="resellers" onclick="showSection('resellers');loadUsers(true)">🪙 Resellers</button>
       <button data-nav="coins" onclick="showSection('coins');loadManager()">💰 Balance &amp; Sales</button>
+      <button data-nav="notice" onclick="showSection('notice')">📢 Official Notice</button>
       <button data-nav="audit" onclick="showSection('audit');loadStats()">📜 My Actions</button>
     </nav>
 
@@ -282,6 +283,7 @@
         <button onclick="showSection('payments');loadPayments()"><b>🛒</b>Payments</button>
         <button onclick="showSection('resellers');loadUsers(true)"><b>🪙</b>Resellers</button>
         <button onclick="showSection('coins');loadManager()"><b>💰</b>Balance &amp; Sales</button>
+        <button onclick="showSection('notice')"><b>📢</b>Official Notice</button>
         <button onclick="showSection('audit');loadStats()"><b>📜</b>My Actions</button>
       </div>
     </section>
@@ -535,7 +537,8 @@
       <p class="muted" id="mgrSalesTotal"></p>
       <div id="managerSales"><p class="muted">Loading…</p></div>
     </section>
-  </main>
+  <section class="card" data-groups="notice"><h2>📢 Official Notice</h2><p class="muted">This notice will go to every user in the app chat named <b>Official Service</b>, with the ROX notification tone.</p><label>Notice title</label><input id="officialNoticeTitle" placeholder="e.g. ROX update" maxlength="120"><label>Notice message</label><textarea id="officialNoticeBody" placeholder="Write the official notice…" rows="5" maxlength="2000"></textarea><button onclick="sendOfficialNotice()" style="width:100%;margin-top:12px">Send to Official Service chat</button></section>
+</main>
 </div>
 <div id="toast" class="toast"></div>
 <script>
@@ -1350,6 +1353,7 @@ function init(){
   });
 }
 init();
+function sendOfficialNotice(){var title=$("officialNoticeTitle").value.trim();var body=$("officialNoticeBody").value.trim();if(!title||!body){toast("Write notice title and message first.",true);return;}ensureToken().then(function(){return fetch(SUPABASE_URL+"/rest/v1/rpc/send_system_notice",{method:"POST",headers:{"apikey":ANON_KEY,"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({p_title:title,p_body:body,p_user:null})});}).then(function(r){return r.json().catch(function(){return{};}).then(function(j){if(!r.ok)throw new Error(j.message||j.error||("HTTP "+r.status));return j;});}).then(function(j){$("officialNoticeTitle").value="";$("officialNoticeBody").value="";toast("Official notice sent to "+(j.sent_to||0)+" users in Official Service chat.");}).catch(function(e){toast(errText(e),true);});}
 </script>
 </body>
 </html>
