@@ -494,6 +494,8 @@
       <div id="badgeHoldersList"><p class="muted">Loading…</p></div>
 <p class="muted"><b>ROX Reseller</b> — automatic verified-reseller badge. Added to a reseller's ID as soon as they are verified/activated, removed automatically when suspended or revoked. You can also give or remove it by hand here by ID. <b>Level up by sales</b> (coins sold to users): Lv.1 start, Lv.2 100,000, Lv.3 500,000, Lv.4 1,000,000, Lv.5 2,500,000, Lv.6 5,000,000, Lv.7 10,000,000, Lv.8 25,000,000, Lv.9 50,000,000, Lv.10 100,000,000.</p>
       <div class="row" style="margin-top:10px"><input id="resellerBadgeUserId" placeholder="ROX ID / Special ID"><button class="narrow" onclick="grantBadgeById('resellerBadgeUserId','ROX Reseller')">Give badge</button><button class="danger narrow" onclick="removeBadgeById('resellerBadgeUserId','ROX Reseller')">Remove badge</button></div>
+      <button data-static-badge="ROX Reseller" onclick="deleteStaticBadge('ROX Reseller')" style="width:100%;margin-top:8px;background:#450a0a">Delete ROX Reseller Badge</button>
+      <label style="display:block;width:100%;margin-top:8px;padding:12px;border-radius:12px;background:#312e81;color:#fff;font-weight:700;cursor:pointer;text-align:center;box-sizing:border-box">🖼 Change badge image<input type="file" accept="image/*" style="display:none" onchange="changeStaticBadge('ROX Reseller',this)"></label>
 
       <hr style="border-color:#ffffff22;margin:16px 0">
       <img src="data:image/jpeg;base64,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" alt="ROX Group owner" style="width:120px;height:120px;object-fit:cover;border-radius:18px">
@@ -2925,6 +2927,7 @@ function renderRoomBackgrounds(rows) {
       '<button class="ghost small" onclick="saveBgPrice(' + idx + ', this)">Save Price</button>' +
       '<button class="danger small narrow" onclick="deleteRoomBackground(' + idx +
       ', this)">Delete</button>' +
+      '<label style="display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;background:#312e81;color:#fff;font-weight:700;cursor:pointer;text-align:center;box-sizing:border-box">🖼 Change image<input type="file" accept="image/*" style="display:none" onchange="changeBgImage(' + idx + ',this)"></label>' +
       "</div></div>";
   }).join("") + "</div>";
 }
@@ -2992,6 +2995,13 @@ function saveBgPrice(idx, btn) {
     free ? "The background is now free."
          : "Price saved: 🪙 " + fmt(price) + " coins.");
 }
+function changeBgImage(idx, input) {
+  if (!input.files || !input.files[0]) return;
+  readEditImage(input).then(function (img) {
+    if (!img) throw new Error("Choose an image first.");
+    updateRoomBackground(idx, img, null, "Background image changed.");
+  }).catch(function (e) { toast(errText(e), true); });
+}
 function deleteRoomBackground(idx, btn) {
   var row = bgRows[idx];
   if (!row || row.id == null) {
@@ -2999,8 +3009,7 @@ function deleteRoomBackground(idx, btn) {
     return;
   }
   if (bgBusy[row.id]) return;
-  if (!confirm("Are you sure? Deleting \u201C" + (row.name || "this background") +
-      "\u201D cannot be undone.")) return;
+  if (!confirm('Delete "' + (row.name || "this background") + '" from the panel? You can add it again any time.')) return;
   bgBusy[row.id] = true;
   if (btn) btn.disabled = true;
   api("delete_room_background", { id: row.id }).then(function () {
@@ -3380,6 +3389,8 @@ function loadCustomItems(kind) {
         + "🪙 " + fmt(b.coin_price) + " coins"
         + (kind === "gift" ? "" : (b.duration_days
             ? " · " + b.duration_days + " days" : " · Permanent")) + '</p>'
+        + '<button onclick="deleteCustomItem(\'' + kind + '\',' + idx + ')" style="width:100%;margin-top:8px;background:#450a0a">Delete ' + esc(b.name) + '</button>'
+        + '<label style="display:block;width:100%;margin-top:8px;padding:12px;border-radius:12px;background:#312e81;color:#fff;font-weight:700;cursor:pointer;box-sizing:border-box">🖼 Change image<input type="file" accept="image/*" style="display:none" onchange="changeItemImage(\'' + kind + '\',' + idx + ',this)"></label>'
         + '<details style="margin-top:6px;text-align:left"><summary style="cursor:pointer;font-weight:700">Edit</summary>'
         + '<label>Name</label><input id="' + kind + 'EditName-' + idx + '" value="' + esc(b.name) + '" maxlength="60">'
         + '<label>Price (coins)</label><input id="' + kind + 'EditPrice-' + idx + '" type="number" min="0" step="1" value="' + (b.coin_price || 0) + '">'
@@ -3392,7 +3403,6 @@ function loadCustomItems(kind) {
         + '<button onclick="toggleItemActive(\'' + kind + '\',' + idx + ')" class="ghost" style="width:100%;margin-top:8px">'
         + (b.is_active === false ? "Activate" : "Deactivate") + '</button>'
         + '</details>'
-        + '<button onclick="deleteCustomItem(\'' + kind + '\',' + idx + ')" class="ghost" style="width:100%;margin-top:8px">Delete / remove</button>'
         + '</div>';
     }).join("");
   }).catch(function (e) {
@@ -3426,13 +3436,21 @@ function toggleItemActive(kind, idx) {
       if (window.loadCatalog) loadCatalog();
     }).catch(function (e) { toast(errText(e), true); });
 }
+function changeItemImage(kind, idx, input) {
+  var b = customItemRows[kind][idx]; if (!b || !input.files || !input.files[0]) return;
+  readEditImage(input).then(function (img) {
+    if (!img) throw new Error("Choose an image first.");
+    return api(kind === "gift" ? "update_gift" : "update_catalog_item",
+      Object.assign({ id: b.id }, img));
+  }).then(function () { toast("Image changed."); loadCustomItems(kind); if (window.loadCatalog) loadCatalog(); })
+    .catch(function (e) { toast(errText(e), true); });
+}
 function deleteCustomItem(kind, idx) {
   var b = customItemRows[kind][idx]; if (!b) return;
-  if (!confirm('Delete / remove "' + b.name + '"? If users already own it, it will only be deactivated.')) return;
+  if (!confirm('Delete "' + b.name + '" from the panel? It will disappear from this panel. You can add it again any time.')) return;
   api(kind === "gift" ? "delete_gift" : "delete_catalog_item", { id: b.id })
     .then(function (r) {
-      toast(r && r.deactivated ? "Removed — deactivated (holders keep it)."
-        : "Deleted.");
+      toast("Deleted from the panel.");
       loadCustomItems(kind);
       if (window.loadCatalog) loadCatalog();
     }).catch(function (e) { toast(errText(e), true); });
