@@ -1912,11 +1912,17 @@ function loadCustomItems(kind) {
         + "💎 " + fmt(b.coin_price) + " Diamond"
         + (kind === "gift" ? "" : (b.duration_days
             ? " · " + b.duration_days + " days" : " · Permanent")) + '</p>'
+        + (kind === "gift"
+          ? '<div style="text-align:left;margin-top:10px"><label>Gift price (Diamond) — receiver gets 🫘 '
+            + fmt(Math.floor((b.coin_price || 0) * 2 / 5)) + ' Beans</label>'
+            + '<input id="giftPrice-' + idx + '" type="number" min="1" step="1" value="' + (b.coin_price || 0) + '">'
+            + '<button onclick="saveGiftPrice(' + idx + ')" style="width:100%;margin-top:8px">Save price</button></div>'
+          : "")
         + '<button onclick="deleteCustomItem(\'' + kind + '\',' + idx + ')" style="width:100%;margin-top:8px;background:#450a0a">Delete ' + esc(b.name) + '</button>'
         + '<label style="display:block;width:100%;margin-top:8px;padding:12px;border-radius:12px;background:#312e81;color:#fff;font-weight:700;cursor:pointer;box-sizing:border-box">🖼 Change image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,.svga" style="display:none" onchange="changeItemImage(\'' + kind + '\',' + idx + ',this)"></label>'
         + '<details style="margin-top:6px;text-align:left"><summary style="cursor:pointer;font-weight:700">Edit</summary>'
         + '<label>Name</label><input id="' + kind + 'EditName-' + idx + '" value="' + esc(b.name) + '" maxlength="60">'
-        + '<label>Price (Diamond)</label><input id="' + kind + 'EditPrice-' + idx + '" type="number" min="0" step="1" value="' + (b.coin_price || 0) + '">'
+        + '<label>Price (Diamond)</label><input id="' + kind + 'EditPrice-' + idx + '" type="number" min="' + (kind === "gift" ? "1" : "0") + '" step="1" value="' + (b.coin_price || 0) + '">'
         + (kind === "gift" ? "" : '<label>Duration (days, 0 = permanent)</label><input id="'
             + kind + 'EditDays-' + idx + '" type="number" min="0" step="1" value="'
             + (b.duration_days || 0) + '">')
@@ -1936,6 +1942,20 @@ function loadCustomItems(kind) {
     var el = $(kind + "CustomList");
     if (el) el.innerHTML = '<p class="muted">' + esc(errText(e)) + "</p>";
   });
+}
+/* Every gift price is editable here (owner + assistant alike):
+   type the new Diamond price on the gift card and Save price.
+   The app derives receiver Beans = floor(40% of price) from the
+   live server price, so the new price shows everywhere. */
+function saveGiftPrice(idx) {
+  var b = (customItemRows.gift || [])[idx]; if (!b) return;
+  var price = parseInt(($("giftPrice-" + idx) || {}).value, 10);
+  if (!price || price <= 0) { toast("Enter a Diamond price above 0.", true); return; }
+  api("update_gift", { id: b.id, coin_price: price }).then(function () {
+    toast("Price updated: " + b.name + " = " + fmt(price) + " Diamond.");
+    loadCustomItems("gift");
+    if (window.loadCatalog) loadCatalog();
+  }).catch(function (e) { toast(errText(e), true); });
 }
 function saveItemEdit(kind, idx) {
   var b = customItemRows[kind][idx]; if (!b) return;
