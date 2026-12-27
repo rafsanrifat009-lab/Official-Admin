@@ -1003,6 +1003,7 @@ var ERR_EN = {
   not_a_manager: "This user is not a manager. Select the user and give the Manager role first.",
   manager_only: "This section is only for the owner and manager.",
   insufficient_manager_balance: "Not enough allocated manager balance (term may have ended — unused Diamond returned to owner).",
+  partner_diamond_limit_exceeded: "Diamond limit finished — the owner set a Diamond limit for the partner panel, and this give would pass it. Ask the owner to raise the limit in the Animation Panel.",
   bad_days: "Set the term in days (1 or more) or tick Unlimited.",
   active_reseller_not_found: "Active reseller not found. Verify them as a reseller first.",
   cannot_revoke_owner: "The owner cannot be revoked.",
@@ -1404,7 +1405,8 @@ function init() {
     $("roleLine").textContent = (isOwner ? "👑 Owner" : "Your role: " +
       roles.map(function (r) { return names[r] || r; }).join(", ")) +
       (me.name ? " · " + me.name : "") +
-      (me.special_id ? " · ID " + me.special_id : (me.rox_id ? " · ID " + me.rox_id : ""));
+      (me.special_id ? " · ID " + me.special_id : (me.rox_id ? " · ID " + me.rox_id : "")) +
+      " · " + diamondLimitLine(me);
     $("ownerPwCard").classList.toggle("hidden", !isOwner);
     if (!me.password_set && isOwner) { show("setPwView"); return; }
     if (me.password_set && !me.unlocked) { show("lockView"); return; }
@@ -1420,6 +1422,16 @@ function init() {
   });
 }
 
+
+/* Partner Diamond limit (migration 115, Shah 2026-12-27): set by
+   the owner in the Animation Panel; owner unlimited. */
+function diamondLimitLine(me){
+  if(me&&me.is_owner)return "👑 Your Diamond: Unlimited ♾️";
+  var l=me&&me.partner_diamond_limit;
+  if(!l||l.limit_amount==null)return "💎 Diamond limit: not set by the owner yet";
+  return "💎 Diamond limit: "+fmt(l.limit_amount)+" · Used "+fmt(l.used_amount)+
+    " · Remaining "+fmt(l.remaining_amount);
+}
 
 /* ===== Manager Panel (migration 062) ===== */
 function mgrExpiryText(w){

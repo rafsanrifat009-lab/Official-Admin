@@ -280,6 +280,29 @@
   </section>
 
   <div id="mainArea" class="hidden">
+    <!-- Partner Diamond limit (Shah, 2026-12-27): Shah sets the
+         partner's total Diamond-giving limit here; his own Diamond
+         is unlimited. The partner sees the same limit read-only. -->
+    <section class="card hidden" id="diamondLimitCard">
+      <h2>💎 Partner Diamond Limit</h2>
+      <p class="muted" id="diamondLimitText">Loading…</p>
+      <div id="diamondLimitOwner" class="hidden">
+        <label>Partner Diamond limit (total Diamond the partner can give)</label>
+        <input id="diamondLimitInput" type="number" min="0" step="1"
+          placeholder="e.g. 100000">
+        <p class="muted" style="margin-top:6px">Counts every Diamond give by
+          the partner/manager from any panel: direct Diamond, Diamond to a
+          reseller, gift / frame / entry / VIP / badge give-by-ID (item
+          price), SVIP, and Beans approve. Saving a new limit starts it
+          fresh (used goes back to 0). Your own Diamond stays
+          <b>Unlimited ♾️</b>.</p>
+        <div class="row" style="margin-top:12px">
+          <button onclick="saveDiamondLimit()">Save partner limit</button>
+          <button class="ghost" onclick="removeDiamondLimit()">Remove limit (unlimited)</button>
+        </div>
+      </div>
+    </section>
+
     <div class="tabs" id="tabs">
       <button data-tab="entry" onclick="setTab('entry')"><span class="icon3d  i-entry"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2c3 2.2 5 6 5 10l-5 4-5-4c0-4 2-7.8 5-10z" fill="#fff"/><circle cx="12" cy="9" r="2.3" fill="#2563eb"/><path d="M7.2 11.5 3.6 17l4.2-1.2M16.8 11.5 20.4 17l-4.2-1.2" fill="#bae6fd"/><path d="M10 17.6c.1 2 .9 3.2 2 4.4 1.1-1.2 1.9-2.4 2-4.4z" fill="#fbbf24"/></svg></span><span class="tab-label">Entry</span></button>
       <button data-tab="gift" onclick="setTab('gift')"><span class="icon3d  i-gift"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="10" width="16" height="10.5" rx="2" fill="#fff"/><rect x="3" y="6" width="18" height="4.4" rx="1.6" fill="#fde68a"/><rect x="11" y="6" width="2" height="14.5" fill="#be123c"/><path d="M12 6c-3.4.2-5-1.2-4.6-2.8C7.8 1.4 11 2 12 6zm0 0c3.4.2 5-1.2 4.6-2.8C16.2 1.4 13 2 12 6z" fill="#fff"/></svg></span><span class="tab-label">Gift</span></button>
@@ -424,7 +447,9 @@ var ERR_EN = {
   unauthorized: "Your login has expired. Log in again in the Owner or Manager Panel.",
   forbidden: "This Gmail has no admin role.",
   owner_only: "Only the owner can do this.",
-  not_owner: "Only the owner can do this."
+  not_owner: "Only the owner can do this.",
+  bad_limit: "Enter a valid Diamond limit (0 or more).",
+  partner_diamond_limit_exceeded: "Diamond limit finished — the owner set a Diamond limit for the partner panel, and this give would pass it. Ask the owner to raise the limit in the Animation Panel."
 };
 function errText(e) {
   var m = (e && e.message) || String(e || "");
@@ -961,6 +986,7 @@ function giveById(idx) {
   }
   toast("Giving " + b.name + " to ID " + uid + "…");
   call.then(function (r) {
+    refreshDiamondLimit();
     toast("✅ " + b.name + " given to ID " + uid +
       (tab === "gift" && r && r.diamonds
         ? " (+" + fmt(r.diamonds) + " Beans)" : "") +
@@ -1077,6 +1103,89 @@ function toggleActive(idx) {
     .catch(function (e) { toast(errText(e), true); });
 }
 
+/* ===== Partner Diamond limit (Shah, 2026-12-27) ===== */
+var meInfo = null;
+function diamondLimitLine(me) {
+  if (me && me.is_owner) return "👑 Your Diamond: Unlimited ♾️";
+  var l = me && me.partner_diamond_limit;
+  if (!l || l.limit_amount == null) {
+    return "💎 Diamond limit: not set by the owner yet";
+  }
+  return "💎 Diamond limit: " + fmt(l.limit_amount) +
+    " · Used " + fmt(l.used_amount) +
+    " · Remaining " + fmt(l.remaining_amount);
+}
+function renderDiamondLimit(me) {
+  meInfo = me || meInfo;
+  var card = $("diamondLimitCard");
+  if (!card || !meInfo) return;
+  card.classList.remove("hidden");
+  var l = meInfo.partner_diamond_limit;
+  if (meInfo.is_owner) {
+    $("diamondLimitOwner").classList.remove("hidden");
+    $("diamondLimitText").innerHTML =
+      "👑 Your Diamond: <b>Unlimited ♾️</b><br>" +
+      (l && l.limit_amount != null
+        ? "Partner limit: <b>" + fmt(l.limit_amount) + " Diamond</b>" +
+          " · Used " + fmt(l.used_amount) +
+          " · Remaining <b>" + fmt(l.remaining_amount) + "</b>"
+        : "Partner limit: <b>not set yet</b> — the partner is unlimited " +
+          "until you save a limit below.");
+    if (l && l.limit_amount != null &&
+        document.activeElement !== $("diamondLimitInput")) {
+      $("diamondLimitInput").value = l.limit_amount;
+    }
+  } else {
+    $("diamondLimitOwner").classList.add("hidden");
+    $("diamondLimitText").innerHTML =
+      (l && l.limit_amount != null
+        ? "Your Diamond limit: <b>" + fmt(l.limit_amount) + " Diamond</b>" +
+          " · Used " + fmt(l.used_amount) +
+          " · Remaining <b>" + fmt(l.remaining_amount) + "</b><br>" +
+          "Only the owner can change this limit, from the Animation Panel."
+        : "Diamond limit: <b>not set by the owner yet</b>.");
+  }
+}
+function refreshDiamondLimit() {
+  return api("get_partner_diamond_limit").then(function (r) {
+    if (meInfo) {
+      meInfo.partner_diamond_limit = r.partner_diamond_limit;
+      meInfo.is_owner = !!r.is_owner;
+    }
+    renderDiamondLimit(meInfo);
+  }).catch(function () {});
+}
+function saveDiamondLimit() {
+  var v = parseInt($("diamondLimitInput").value, 10);
+  if (isNaN(v) || v < 0) {
+    toast("Enter the partner Diamond limit first (0 or more).", true);
+    return;
+  }
+  if (!confirm("Set the partner Diamond limit to " + fmt(v) +
+      " Diamond? Used starts fresh from 0. Your own Diamond stays unlimited.")) {
+    return;
+  }
+  api("set_partner_diamond_limit", { limit_amount: v, reset_used: true })
+    .then(function (r) {
+      if (meInfo) meInfo.partner_diamond_limit = r.partner_diamond_limit;
+      renderDiamondLimit(meInfo);
+      toast("✅ Partner Diamond limit saved: " + fmt(v) +
+        " Diamond. It now stays in the partner panel.");
+    }).catch(function (e) { toast(errText(e), true); });
+}
+function removeDiamondLimit() {
+  if (!confirm("Remove the partner Diamond limit? The partner will be unlimited again.")) {
+    return;
+  }
+  api("set_partner_diamond_limit", { limit_amount: null, reset_used: true })
+    .then(function (r) {
+      if (meInfo) meInfo.partner_diamond_limit = r.partner_diamond_limit;
+      $("diamondLimitInput").value = "";
+      renderDiamondLimit(meInfo);
+      toast("✅ Partner Diamond limit removed — partner is unlimited.");
+    }).catch(function (e) { toast(errText(e), true); });
+}
+
 /* ===== Start: reuse panel login + unlock ===== */
 function showLogin(text) {
   if (text) $("loginText").textContent = text;
@@ -1092,7 +1201,9 @@ function enterMain(me) {
           .join(", ") || "Panel user")) +
     (me.name ? " · " + me.name : "") +
     (me.special_id ? " · ID " + me.special_id
-      : (me.rox_id ? " · ID " + me.rox_id : ""));
+      : (me.rox_id ? " · ID " + me.rox_id : "")) +
+    " · " + diamondLimitLine(me);
+  renderDiamondLimit(me);
   $("loginCard").classList.add("hidden");
   $("mainArea").classList.remove("hidden");
   setTab(curTab);

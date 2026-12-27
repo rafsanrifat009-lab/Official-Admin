@@ -573,6 +573,7 @@ var ERR={
  manager_only:"This section is only for the Manager.",
  not_a_manager:"This account is not a Manager.",
  insufficient_manager_balance:"Not enough allocated balance (term may have ended — unused Diamond returned to the owner).",
+ partner_diamond_limit_exceeded:"Diamond limit finished — the owner set a Diamond limit for the partner panel, and this give would pass it. Ask the owner to raise the limit in the Animation Panel.",
  active_reseller_not_found:"That user is not an active reseller.",
  user_not_found:"User not found. Check the ROX / Special ID.",
  item_not_found:"That item is not on the server yet.",
@@ -744,9 +745,20 @@ function mgrExpiryText(w){
   }
   return Number(w.balance)>0?"♾️ Unlimited term — Diamond stays until finished.":"";
 }
+function diamondLimitLine(me){
+  if(me&&me.is_owner)return "👑 Your Diamond: Unlimited ♾️";
+  var l=me&&me.partner_diamond_limit;
+  if(!l||l.limit_amount==null)return "💎 Diamond limit: not set by the owner yet";
+  return "💎 Diamond limit: "+fmt(l.limit_amount)+" · Used "+fmt(l.used_amount)+
+    " · Remaining "+fmt(l.remaining_amount);
+}
 function loadMe(){
   return api("me").then(function(me){
     meInfo=me;roles=me.roles||[];
+    if($("roleLine")&&$("roleLine").textContent){
+      $("roleLine").textContent=$("roleLine").textContent.split(" · 💎")[0]
+        .split(" · 👑 Your Diamond")[0]+" · "+diamondLimitLine(me);
+    }
     var w=me.manager_wallet||{balance:0,total_allocated:0,total_given:0,current_month:null};
     $("dashBalance").textContent=fmt(w.balance);$("dashGiven").textContent=fmt(w.total_given);
     $("dashMonth").textContent=(w.current_month?("Month: "+w.current_month):"No allocation yet")
@@ -1400,7 +1412,8 @@ function init(){
       show("deniedView");return;
     }
     $("roleLine").textContent=(isOwner?"👑 Owner":"🧑‍💼 Manager")+(me.name?" · "+me.name:"")+
-      (me.special_id?" · ID "+me.special_id:(me.rox_id?" · ID "+me.rox_id:""));
+      (me.special_id?" · ID "+me.special_id:(me.rox_id?" · ID "+me.rox_id:""))+
+      " · "+diamondLimitLine(me);
     if(isOwner)$("lockText").textContent="Owner: enter the Manager Panel password or your Owner Panel password.";
     if("manager_password_set" in me){
       if(me.manager_unlocked){enterMain();return;}
