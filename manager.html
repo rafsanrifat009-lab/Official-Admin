@@ -477,8 +477,8 @@
     </section>
 
     <section class="card" data-groups="games">
-      <div class="row"><div><h2 style="margin:0">🎮 Games / RTP (view only)</h2>
-      <p class="muted">Total bets, payouts, house profit and RTP. Pausing a game or changing weights is owner-only.</p></div>
+      <div class="row"><div><h2 style="margin:0">🎮 Games / RTP</h2>
+      <p class="muted">Total bets, payouts, house profit and RTP. You can pause/resume games and change weights, same as the owner.</p></div>
       <button class="ghost narrow" onclick="loadGames()">Refresh</button></div>
       <div id="gameRecon" style="margin-top:12px"></div>
       <div id="gameList"><p class="muted">Loading…</p></div>
@@ -492,8 +492,8 @@
     </section>
 
     <section class="card" data-groups="diamonds">
-      <div class="row"><div><h2 style="margin:0">💎 Diamond requests (view only)</h2>
-      <p class="muted">Users asking Admin to exchange Diamonds. Approve / reject is owner-only; payment details stay with the owner.</p></div>
+      <div class="row"><div><h2 style="margin:0">🫘 Beans requests</h2>
+      <p class="muted">Users asking Admin to exchange Beans. You can approve or reject, same as the owner.</p></div>
       <button class="ghost narrow" onclick="loadDiamonds()">Refresh</button></div>
       <div class="stats" style="margin-top:12px">
         <div class="stat"><b id="diamondVault">–</b><span>Admin Diamond Vault</span></div>
@@ -510,7 +510,7 @@
     </section>
 
     <section class="card" data-groups="payments">
-      <div class="row"><div><h2 style="margin:0">🛒 Online payments (Google Play, view only)</h2>
+      <div class="row"><div><h2 style="margin:0">🛒 Online payments (Google Play)</h2>
       <p class="muted">Coin orders bought through Google Play. Coins are credited only after Play verification.</p></div>
       <button class="ghost narrow" onclick="loadPayments()">Refresh</button></div>
       <div class="stats" style="margin-top:12px">
@@ -529,8 +529,8 @@
     </section>
 
     <section class="card" data-groups="audit">
-      <h2>📜 My recent actions</h2>
-      <p class="muted">Only your own Manager actions are shown here. The owner sees the full audit log.</p>
+      <h2>📜 Audit log</h2>
+      <p class="muted">Full audit log, same as the owner.</p>
       <div id="auditList" class="audit"><p class="muted">Loading…</p></div>
     </section>
 
@@ -589,7 +589,7 @@ var ERR={
  special_id_taken:"That Special ID is already taken. Choose another one.",
  bad_special_id:"Special ID: letters, numbers, _ . - only, max 24 characters.",
  bad_color:"Choose a valid colour.", bad_nameplate:"Nameplate is too long (max 40).",
- official_owner_only:"Official status is owner-only.", bad_vip_level:"Choose SVIP level 0–12.",
+ official_owner_only:"Official status could not be changed.", bad_vip_level:"Choose SVIP level 0–12.",
  bad_days:"Enter valid days.", admin_only:"This part is not available for your role.",
  background_not_found:"Background not found. Refresh.", bad_name:"Enter a background name.",
  bad_price_coins:"Enter a valid coin price.", image_or_gradient_required:"Choose a picture first.",
@@ -1115,11 +1115,27 @@ function loadGames(silent){
         +'<p class="muted" style="margin-top:8px">Rounds: '+fmt(g.rounds||g.total_rounds||0)
         +" · Bets: 🪙 "+fmt(g.total_bet)+" · Payouts: 🪙 "+fmt(g.total_payout)
         +" · House: 🪙 "+fmt(g.house_profit)
-        +" · RTP: "+(g.rtp_percent==null?"–":esc(g.rtp_percent)+"%")+"</p></div>";
+        +" · RTP: "+(g.rtp_percent==null?"–":esc(g.rtp_percent)+"%")+"</p>"
+        +'<div class="row" style="margin-top:10px"><button class="'+(g.paused?"":"danger")+' small" onclick="toggleGamePaused(\''+g.game+'\','+(!g.paused)+',this)">'+(g.paused?"Resume":"Pause Game")+'</button></div>'
+        +(g.weights?'<label>Weights (JSON) — bigger number = that result comes more often</label><textarea id="gsWeights-'+g.game+'" rows="3">'+esc(JSON.stringify(g.weights))+'</textarea><button class="ghost small" style="margin-top:8px" onclick="saveGameWeights(\''+g.game+'\',this)">Save Weights</button>':"")
+        +"</div>";
     }).join(""):'<p class="muted">No game data yet.</p>';
     loadGameRounds(silent);
   }).catch(function(e){$("gameList").innerHTML='<p class="muted">'+esc(errText(e))+"</p>";if(!silent)toast(errText(e),true);});
 }
+function toggleGamePaused(game,paused,btn){
+  if(!confirm(paused?"Pausing "+gsName(game)+" will stop new rounds. Are you sure?":"Resume "+gsName(game)+"?"))return;
+  btn.disabled=true;
+  api("game_server_set_paused",{game:game,paused:paused})
+    .then(function(){toast(paused?gsName(game)+" paused.":gsName(game)+" resumed.");loadGames();})
+    .catch(function(e){toast(errText(e),true);loadGames();});}
+function saveGameWeights(game,btn){
+  var weights;try{weights=JSON.parse($("gsWeights-"+game).value);}catch(e){toast("Invalid JSON weights.",true);return;}
+  if(!confirm("Apply the new weights for "+gsName(game)+"? They apply from the next round."))return;
+  btn.disabled=true;
+  api("game_server_set_weights",{game:game,weights:weights})
+    .then(function(){toast("Weights saved for "+gsName(game)+".");loadGames();})
+    .catch(function(e){toast(errText(e),true);btn.disabled=false;});}
 function loadGameRounds(silent){
   var game=$("gsRoundGame")?$("gsRoundGame").value:"",body={limit:50};
   if(game)body.game=game;
@@ -1154,10 +1170,17 @@ function loadDiamonds(silent){
         +"<br>Requested: "+esc(x.created_at?new Date(x.created_at).toLocaleString():"")
         +(x.due_at?"<br>Due: "+esc(new Date(x.due_at).toLocaleString()):"")
         +(x.payment_method_label?"<br>Method: "+esc(x.payment_method_label):"")
-        +"</div></div>";
+        +"</div>"
+        +(x.status==="pending"?'<div class="row" style="margin-top:10px"><button class="small" onclick="diamondAction(\'approve_diamond_request\',\''+x.id+'\',this)">Approve — pay 1:1 coins</button><button class="danger small" onclick="diamondAction(\'reject_diamond_request\',\''+x.id+'\',this)">Reject</button></div>':"")
+        +"</div>";
     }).join(""):'<p class="muted">No diamond requests here.</p>';
   }).catch(function(e){$("diamondList").innerHTML='<p class="muted">'+esc(errText(e))+"</p>";if(!silent)toast(errText(e),true);});
 }
+function diamondAction(action,id,btn){
+  if(!confirm(action==="approve_diamond_request"?"Approve? The user gets coins equal to the Beans, 1:1.":"Reject this Beans request?"))return;
+  btn.disabled=true;
+  api(action,{id:id}).then(function(){toast(action==="approve_diamond_request"?"Approved — user got 1:1 coins.":"Request rejected.");loadDiamonds();})
+    .catch(function(e){toast(errText(e),true);loadDiamonds();});}
 function setPaymentFilter(st){paymentFilter=st;
   document.querySelectorAll("#paymentTabs button").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-status")===st);});
   loadPayments();}

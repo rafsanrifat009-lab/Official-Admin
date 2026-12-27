@@ -942,7 +942,7 @@ function navSearchFilter(q) {
 var SUPABASE_URL = "https://yvppquyisvqrztxvqxlc.supabase.co";
 var ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2cHBxdXlpc3Zxcnp0eHZxeGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNjA5MjEsImV4cCI6MjExMjkzNjkyMX0.NLIkATRxzjWVG3FAeeeJG8jYjRzm7TyPjUsPHJzBU34";
 
-var token = null, roles = [], isOwner = false;
+var token = null, roles = [], isOwner = false, canOwner = false;
 var users = [], wallets = {}, resellers = {}, bans = {}, catalog = [];
 var selected = null;
 var diamondFilter = "all", diamondSeq = 0, diamondBusy = {}, diamondRows = [];
@@ -1398,6 +1398,7 @@ function init() {
   api("me").then(function (me) {
     roles = me.roles || [];
     isOwner = !!me.is_owner;
+    canOwner = !!me.can_owner || isOwner;
     var names = { super_admin: "Owner", admin: "Admin", moderator: "Moderator", support: "Support", manager: "Manager" };
     $("roleLine").textContent = (isOwner ? "👑 Owner" : "Your role: " +
       roles.map(function (r) { return names[r] || r; }).join(", ")) +
@@ -2585,12 +2586,12 @@ function renderGameServer(rows, recon) {
         flat.map(function (e) {
           return "<label>" + esc(e.key) +
             '<input type="number" min="0" step="any" data-gs-key="' + esc(e.key) +
-            '" value="' + esc(e.value) + '"' + (isOwner ? "" : " disabled") +
+            '" value="' + esc(e.value) + '"' + (canOwner ? "" : " disabled") +
             "></label>";
         }).join("") + "</div>";
     } else {
       weightsHtml = '<textarea id="gsWeightsJson-' + g.id + '"' +
-        (isOwner ? "" : " disabled") + ">" +
+        (canOwner ? "" : " disabled") + ">" +
         esc(weights == null ? "" : JSON.stringify(weights, null, 2)) + "</textarea>";
     }
     var durations = r.durations;
@@ -2608,7 +2609,7 @@ function renderGameServer(rows, recon) {
           ? '<span class="badge ok">✅ Bets = Payout + Profit</span>' : "")) +
       "</div></div>" +
       '<button class="' + (paused ? "" : "danger") + ' narrow" ' +
-      (isOwner ? "" : "disabled title=\"Owner only\" ") +
+      (canOwner ? "" : "disabled ") +
       'onclick="toggleGamePaused(\'' + g.id + "', " + (!paused) + ', this)">' +
       (paused ? "Resume" : "Pause Game") + "</button></div>" +
       '<div class="stats" style="margin-top:12px">' +
@@ -2625,9 +2626,9 @@ function renderGameServer(rows, recon) {
       "<label>Weights — a bigger number means that result comes more often" +
       (flat ? "" : " (JSON)") + "</label>" + weightsHtml +
       '<div class="row" style="margin-top:10px">' +
-      '<button class="ghost narrow" ' + (isOwner ? "" : "disabled ") +
+      '<button class="ghost narrow" ' + (canOwner ? "" : "disabled ") +
       'onclick="saveGameWeights(\'' + g.id + '\', this)">Save Weights</button>' +
-      (isOwner ? "" : '<span class="muted">Only the owner can pause/resume and change weights.</span>') +
+      (canOwner ? "" : '<span class="muted">Only the owner, partner or manager can pause/resume and change weights.</span>') +
       "</div></div>";
   }).join("");
 }
