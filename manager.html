@@ -596,7 +596,9 @@ var ERR={
  background_not_found:"Background not found. Refresh.", bad_name:"Enter a background name.",
  bad_price_coins:"Enter a valid Diamond price.", image_or_gradient_required:"Choose a picture first.",
  bad_image:"That picture could not be read. Try another JPG/PNG.", image_too_large:"Picture is too large.",
- bad_content_type:"Use a JPG, PNG or WebP picture."
+ bad_content_type:"Use a JPG, PNG or WebP picture.",
+ "Failed to fetch":"Network is weak — keep this page open and try again.",
+ upload_not_found:"The upload did not finish. Try again."
 };
 function errText(e){var m=(e&&e.message)||String(e||"");return ERR[m]||("Something went wrong: "+m);}
 
@@ -1044,7 +1046,7 @@ function onBgPhoto(input){
   var f=input.files&&input.files[0];if(!f)return;
   if(f.type==="video/mp4"||(f.name||"").toLowerCase().slice(-4)===".mp4"){
     roxReadItemFile(f,1280).then(function(r){
-      bgPhotoData={base64:r.image_base64,content_type:r.content_type};
+      bgPhotoData={blob:r.blob,size:r.size,content_type:r.content_type};
       $("bgPreview").classList.add("hidden");
       $("bgPhotoInfo").textContent=f.name+" · MP4 video background";
       $("bgPhotoClear").classList.remove("hidden");
@@ -1057,11 +1059,15 @@ function onBgPhoto(input){
     var c=document.createElement("canvas");
     c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
     c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-    var data=c.toDataURL("image/jpeg",0.82);
-    bgPhotoData={base64:data.split(",")[1],content_type:"image/jpeg"};
-    $("bgPreview").src=data;$("bgPreview").classList.remove("hidden");
-    $("bgPhotoInfo").textContent=f.name+" · "+c.width+"×"+c.height;
-    $("bgPhotoClear").classList.remove("hidden");URL.revokeObjectURL(url);
+    c.toBlob(function(blob){
+      if(!blob){toast("That picture could not be read.",true);return;}
+      bgPhotoData={blob:blob,size:blob.size,content_type:"image/jpeg"};
+      $("bgPreview").src=URL.createObjectURL(blob);
+      $("bgPreview").classList.remove("hidden");
+      $("bgPhotoInfo").textContent=f.name+" · "+c.width+"×"+c.height;
+      $("bgPhotoClear").classList.remove("hidden");
+    },"image/jpeg",0.82);
+    URL.revokeObjectURL(url);
   };
   img.onerror=function(){toast("That picture could not be read.",true);URL.revokeObjectURL(url);};
   img.src=url;
@@ -1092,8 +1098,10 @@ function addRoomBackground(){
   if(!bgPhotoData){toast("Choose a picture or MP4 video first.",true);return;}
   if(!free&&(!price||price<=0)){toast("Enter a Diamond price, or tick Free.",true);return;}
   $("bgAddBtn").disabled=true;
-  api("create_room_background",{name:name,is_free:free,price_coins:price,
-    image_base64:bgPhotoData.base64,content_type:bgPhotoData.content_type})
+  roxUploadDirect("background",bgPhotoData,"",function(pct){
+      $("bgAddBtn").textContent="Uploading… "+pct+"%";})
+    .then(function(img){return api("create_room_background",
+      Object.assign({name:name,is_free:free,price_coins:price},img));})
     .then(function(){toast("Background added.");$("bgName").value="";$("bgPrice").value="";
       $("bgFree").checked=false;syncBgFree();clearBgPhoto();loadRoomBackgrounds();})
     .catch(function(e){toast(errText(e),true);})
@@ -1114,7 +1122,7 @@ function toggleBg(idx){var b=bgRows[idx];if(!b)return;
     .then(function(){toast(b.is_active?"Background deactivated.":"Background activated.");loadRoomBackgrounds();})
     .catch(function(e){toast(errText(e),true);});}
 function changeBgImage(idx,input){var b=bgRows[idx];if(!b||!input.files||!input.files[0])return;
-  readEditImage(input).then(function(img){if(!img)throw new Error("Choose an image first.");
+  readEditImage(input, "background").then(function(img){if(!img)throw new Error("Choose an image first.");
     return api("update_room_background",Object.assign({id:b.id},img));})
   .then(function(){toast("Background image changed.");loadRoomBackgrounds();})
   .catch(function(e){toast(errText(e),true);});}
@@ -1475,6 +1483,82 @@ function badgeSectionSelectHtml(id, val, includeOfficial) {
    first frame, so the item stood still in the app. Animated files
    are read byte-for-byte here; only static pictures are resized. */
 var ROX_ANIM_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,.svga,video/mp4,.mp4";
+/* Direct-to-Storage upload (Shah 2026-12-28): a big MP4 used to go
+   as base64 inside the admin JSON and died as "Failed to fetch" on
+   weak network. Now the file PUTs straight to Storage (binary,
+   progress %, auto-retry with a fresh signed URL), and only the
+   uploaded_path goes to the admin function. */
+function roxUploadDirect(kind, picked, category, onProgress) {
+  var blob = picked && (picked.blob || picked.file);
+  if (!blob) return Promise.reject(new Error("Choose a file first."));
+  var size = picked.size || blob.size;
+  function attempt(n) {
+    return api("create_upload_url", { kind: kind, category: category || "",
+      content_type: picked.content_type, size: size }).then(function (r) {
+      return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest();
+        xhr.open("PUT", r.upload_url, true);
+        xhr.setRequestHeader("apikey", ANON_KEY);
+        xhr.setRequestHeader("Authorization", "Bearer " + token);
+        xhr.setRequestHeader("Content-Type", picked.content_type);
+        xhr.setRequestHeader("x-upsert", "false");
+        xhr.timeout = 15 * 60 * 1000;
+        if (xhr.upload && onProgress) {
+          xhr.upload.onprogress = function (e) {
+            if (e.lengthComputable) {
+              onProgress(Math.round(e.loaded * 100 / e.total));
+            }
+          };
+        }
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve({ uploaded_path: r.path,
+              content_type: picked.content_type });
+          } else {
+            var msg = "";
+            try {
+              var j = JSON.parse(xhr.responseText || "{}");
+              msg = j.message || j.error || "";
+            } catch (e) {}
+            var err = new Error(msg || ("Upload failed (HTTP " +
+              xhr.status + ")."));
+            err.status = xhr.status;
+            reject(err);
+          }
+        };
+        xhr.onerror = function () {
+          reject(new Error("Failed to fetch"));
+        };
+        xhr.ontimeout = function () {
+          reject(new Error("Failed to fetch"));
+        };
+        xhr.send(blob);
+      });
+    }).catch(function (e) {
+      var retryable = !e.status || e.status >= 500 ||
+        e.message === "Failed to fetch";
+      if (retryable && n < 3) {
+        if (onProgress) onProgress(0);
+        return new Promise(function (res) {
+          setTimeout(res, 1500 * n);
+        }).then(function () { return attempt(n + 1); });
+      }
+      if (e.message === "Failed to fetch") {
+        throw new Error("Upload failed — network is weak. Keep this " +
+          "page open and tap Create again.");
+      }
+      throw e;
+    });
+  }
+  return attempt(1);
+}
+function roxUploadKindFor(kind) {
+  return kind === "gift" ? "gift"
+    : (kind === "badge" || kind === "officialbadge") ? "badge" : "item";
+}
+function roxUploadCategoryFor(kind) {
+  return kind === "entry" ? "entry" : "frame";
+}
 function roxBytesText(bytes, start, len) {
   var out = "";
   for (var i = start; i < Math.min(bytes.length, start + len); i++) {
@@ -1523,18 +1607,20 @@ function roxBytesBase64(bytes) {
   }
   return btoa(out);
 }
-/* Resolves {image_base64, content_type, animated, label} keeping an
+/* Resolves {blob, size, content_type, animated, label} keeping an
    animated file untouched, or a resized PNG for a static picture. */
 function roxReadItemFile(file, maxPx) {
   if (file.size > 25 * 1024 * 1024) {
     return Promise.reject(new Error(
       "That file is over 25 MB. Choose a smaller animation/image."));
   }
-  return file.arrayBuffer().then(function (buf) {
+  /* Only the head is read (magic bytes); the file uploads straight
+     to Storage later — never base64 in memory/JSON. */
+  return file.slice(0, 262144).arrayBuffer().then(function (buf) {
     var bytes = new Uint8Array(buf);
     var anim = roxAnimatedKind(file, bytes);
     if (anim) {
-      return { image_base64: roxBytesBase64(bytes),
+      return { blob: file, file: file, size: file.size,
         content_type: anim.content_type, animated: true,
         label: anim.label };
     }
@@ -1547,9 +1633,15 @@ function roxReadItemFile(file, maxPx) {
         c.height = Math.max(1, Math.round(img.height * scale));
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        resolve({ image_base64: c.toDataURL("image/png").split(",")[1],
-          content_type: "image/png", animated: false,
-          label: c.width + "×" + c.height });
+        c.toBlob(function (blob) {
+          if (!blob) {
+            reject(new Error("That picture could not be read."));
+            return;
+          }
+          resolve({ blob: blob, size: blob.size,
+            content_type: "image/png", animated: false,
+            label: c.width + "×" + c.height });
+        }, "image/png");
       };
       img.onerror = function () {
         URL.revokeObjectURL(url);
@@ -1602,31 +1694,33 @@ function creatorFormHtml(kind, title, withPrice, withDays) {
 function onCreatorPhoto(kind, input) {
   var f = input.files && input.files[0]; if (!f) return;
   roxReadItemFile(f, kind === "entry" ? 1024 : 512).then(function (r) {
-    creatorPhotos[kind] = { base64: r.image_base64,
+    creatorPhotos[kind] = { blob: r.blob, size: r.size,
       content_type: r.content_type };
     var pv = $(kind + "CreatorPreview");
     if (pv) {
       if (r.content_type === "application/octet-stream" || r.content_type === "video/mp4") {
         pv.removeAttribute("src"); pv.classList.add("hidden");
       } else {
-        pv.src = "data:" + r.content_type + ";base64," + r.image_base64;
+        pv.src = URL.createObjectURL(r.blob);
         pv.classList.remove("hidden");
       }
     }
     var info = $(kind + "CreatorInfo");
     if (info) info.textContent = f.name + " · " + r.label + " · " +
-      fmt(Math.round(r.image_base64.length * 3 / 4 / 1024)) + " KB" +
+      fmt(Math.round((r.size || 0) / 1024)) + " KB" +
       (r.animated ? " · animation kept" : "");
   }).catch(function (e) {
     delete creatorPhotos[kind];
     toast(errText ? errText(e) : e.message, true);
   });
 }
-function readEditImage(input) {
+function readEditImage(input, uploadKind, category) {
   var f = input && input.files && input.files[0];
   if (!f) return Promise.resolve(null);
   return roxReadItemFile(f, 1024).then(function (r) {
-    return { image_base64: r.image_base64, content_type: r.content_type };
+    toast("Uploading… 0%");
+    return roxUploadDirect(uploadKind || "item", r, category || "",
+      function (pct) { toast("Uploading… " + pct + "%"); });
   });
 }
 
@@ -1646,8 +1740,18 @@ function createCatalogItem(kind) {
   };
   var abEl = $(kind + "CreatorAB");
   var sortGroup = abEl ? abEl.value : "B";
-  var img = { image_base64: creatorPhotos[kind].base64,
-    content_type: creatorPhotos[kind].content_type };
+  if (kind === "gift") {
+    var gpriceCheck = parseInt($("giftCreatorPrice").value, 10);
+    if (!gpriceCheck || gpriceCheck <= 0) {
+      toast("Enter a Diamond price for the gift.", true); done(); return;
+    }
+  }
+  if (btn) btn.textContent = "Uploading… 0%";
+  roxUploadDirect(roxUploadKindFor(kind), creatorPhotos[kind],
+    roxUploadCategoryFor(kind), function (pct) {
+      if (btn) btn.textContent = "Uploading… " + pct + "%";
+    }).then(function (img) {
+  if (btn) btn.textContent = "Creating…";
   if (kind === "gift") {
     var gprice = parseInt($("giftCreatorPrice").value, 10);
     if (!gprice || gprice <= 0) { toast("Enter a Diamond price for the gift.", true); done(); return; }
@@ -1692,6 +1796,8 @@ function createCatalogItem(kind) {
       .then(function () { ok("Created. It is now in the list and in the app."); })
       .catch(function (e) { toast(errText(e), true); }).then(done);
   }
+  }).catch(function (e) { toast(errText(e), true); done(); })
+    .then(function () { if (btn) btn.textContent = "Create"; });
 }
 
 /* ---------- Badge lists: Official Badge Verify + Event/VIP/Various ---------- */
@@ -1784,7 +1890,7 @@ function removeBadgeRow(prefix, idx) {
 }
 function saveBadgeEdit(prefix, idx) {
   var b = badgeRowsFor(prefix)[idx]; if (!b) return;
-  readEditImage($(prefix + "EditImg-" + idx)).then(function (img) {
+  readEditImage($(prefix + "EditImg-" + idx), "badge").then(function (img) {
     var body = { id: b.id,
       name: $(prefix + "EditName-" + idx).value.trim(),
       badge_section: $(prefix + "EditSection-" + idx).value,
@@ -1817,7 +1923,7 @@ function deleteBadgeRow(prefix, idx) {
 }
 function changeBadgeImageRow(prefix, idx, input) {
   var b = badgeRowsFor(prefix)[idx]; if (!b || !input.files || !input.files[0]) return;
-  readEditImage(input).then(function (img) {
+  readEditImage(input, "badge").then(function (img) {
     if (!img) throw new Error("Choose an image first.");
     return api("update_badge", Object.assign({ id: b.id }, img));
   }).then(function () { toast("Badge image changed."); loadCustomBadges(); })
@@ -1842,7 +1948,7 @@ function changeStaticBadge(name, input) {
   if (!input.files || !input.files[0]) return;
   findBadgeByName(name).then(function (b) {
     if (!b) throw new Error("This badge was deleted. Add it again first.");
-    return readEditImage(input).then(function (img) {
+    return readEditImage(input, "badge").then(function (img) {
       if (!img) throw new Error("Choose an image first.");
       return api("update_badge", Object.assign({ id: b.id }, img));
     });
@@ -1990,7 +2096,7 @@ function saveGiftPrice(idx) {
 }
 function saveItemEdit(kind, idx) {
   var b = customItemRows[kind][idx]; if (!b) return;
-  readEditImage($(kind + "EditImg-" + idx)).then(function (img) {
+  readEditImage($(kind + "EditImg-" + idx), roxUploadKindFor(kind), roxUploadCategoryFor(kind)).then(function (img) {
     var body = { id: b.id,
       name: $(kind + "EditName-" + idx).value.trim(),
       coin_price: parseInt($(kind + "EditPrice-" + idx).value, 10) || 0,
@@ -2021,7 +2127,7 @@ function toggleItemActive(kind, idx) {
 }
 function changeItemImage(kind, idx, input) {
   var b = customItemRows[kind][idx]; if (!b || !input.files || !input.files[0]) return;
-  readEditImage(input).then(function (img) {
+  readEditImage(input, roxUploadKindFor(kind), roxUploadCategoryFor(kind)).then(function (img) {
     if (!img) throw new Error("Choose an image first.");
     return api(kind === "gift" ? "update_gift" : "update_catalog_item",
       Object.assign({ id: b.id }, img));
@@ -2044,7 +2150,7 @@ function sendOfficialNotice() {
   var title = $("officialNoticeTitle").value.trim();
   var body = $("officialNoticeBody").value.trim();
   if (!title || !body) { toast("Write notice title and message first.", true); return; }
-  readEditImage($("officialNoticeImage")).then(function (img) {
+  readEditImage($("officialNoticeImage"), "notice").then(function (img) {
     var payload = { title: title, body: body };
     if (img) Object.assign(payload, img);
     return api("send_official_notice", payload);

@@ -456,6 +456,8 @@ var ERR_EN = {
   admin_only: "This panel account cannot do this. Log in with the Owner or Manager Gmail and unlock the panel, then try again.",
   not_owner: "Only the owner can do this.",
   bad_limit: "Enter a valid Diamond limit (0 or more).",
+  "Failed to fetch": "Network is weak — keep this page open and tap Create again.",
+  upload_not_found: "The upload did not finish. Tap Create again.",
   partner_diamond_limit_exceeded: "Diamond limit finished — the owner set a Diamond limit for the partner panel, and this give would pass it. Ask the owner to raise the limit in the Animation Panel."
 };
 function errText(e) {
@@ -580,6 +582,82 @@ function api(action, extra, retried) {
 }
 
 /* ===== Animated file check (same logic as the panels) ===== */
+/* Direct-to-Storage upload (Shah 2026-12-28): a big MP4 used to go
+   as base64 inside the admin JSON and died as "Failed to fetch" on
+   weak network. Now the file PUTs straight to Storage (binary,
+   progress %, auto-retry with a fresh signed URL), and only the
+   uploaded_path goes to the admin function. */
+function roxUploadDirect(kind, picked, category, onProgress) {
+  var blob = picked && (picked.blob || picked.file);
+  if (!blob) return Promise.reject(new Error("Choose a file first."));
+  var size = picked.size || blob.size;
+  function attempt(n) {
+    return api("create_upload_url", { kind: kind, category: category || "",
+      content_type: picked.content_type, size: size }).then(function (r) {
+      return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest();
+        xhr.open("PUT", r.upload_url, true);
+        xhr.setRequestHeader("apikey", ANON_KEY);
+        xhr.setRequestHeader("Authorization", "Bearer " + token);
+        xhr.setRequestHeader("Content-Type", picked.content_type);
+        xhr.setRequestHeader("x-upsert", "false");
+        xhr.timeout = 15 * 60 * 1000;
+        if (xhr.upload && onProgress) {
+          xhr.upload.onprogress = function (e) {
+            if (e.lengthComputable) {
+              onProgress(Math.round(e.loaded * 100 / e.total));
+            }
+          };
+        }
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve({ uploaded_path: r.path,
+              content_type: picked.content_type });
+          } else {
+            var msg = "";
+            try {
+              var j = JSON.parse(xhr.responseText || "{}");
+              msg = j.message || j.error || "";
+            } catch (e) {}
+            var err = new Error(msg || ("Upload failed (HTTP " +
+              xhr.status + ")."));
+            err.status = xhr.status;
+            reject(err);
+          }
+        };
+        xhr.onerror = function () {
+          reject(new Error("Failed to fetch"));
+        };
+        xhr.ontimeout = function () {
+          reject(new Error("Failed to fetch"));
+        };
+        xhr.send(blob);
+      });
+    }).catch(function (e) {
+      var retryable = !e.status || e.status >= 500 ||
+        e.message === "Failed to fetch";
+      if (retryable && n < 3) {
+        if (onProgress) onProgress(0);
+        return new Promise(function (res) {
+          setTimeout(res, 1500 * n);
+        }).then(function () { return attempt(n + 1); });
+      }
+      if (e.message === "Failed to fetch") {
+        throw new Error("Upload failed — network is weak. Keep this " +
+          "page open and tap Create again.");
+      }
+      throw e;
+    });
+  }
+  return attempt(1);
+}
+function roxUploadKindFor(kind) {
+  return kind === "gift" ? "gift"
+    : (kind === "badge" || kind === "officialbadge") ? "badge" : "item";
+}
+function roxUploadCategoryFor(kind) {
+  return kind === "entry" ? "entry" : "frame";
+}
 function roxBytesText(bytes, start, len) {
   var out = "";
   for (var i = start; i < Math.min(bytes.length, start + len); i++) {
@@ -639,11 +717,13 @@ function readAnimatedFile(file, maxMb) {
     return Promise.reject(new Error("That file is over " + maxMb +
       " MB. Choose a smaller animation so it loads fast for users."));
   }
-  return file.arrayBuffer().then(function (buf) {
+  /* Only the head is read (magic bytes); the file itself uploads
+     straight to Storage later — never base64 in memory/JSON. */
+  return file.slice(0, 262144).arrayBuffer().then(function (buf) {
     var bytes = new Uint8Array(buf);
     var anim = roxAnimatedKind(file, bytes);
     if (!anim) throw new Error(STILL_MSG);
-    return { image_base64: roxBytesBase64(bytes),
+    return { blob: file, file: file,
       content_type: anim.content_type, label: anim.label,
       fileName: file.name, size: file.size };
   });
@@ -745,10 +825,12 @@ function showPreview() {
   $("previewVideo").classList.toggle("hidden", !video);
   $("previewSvga").classList.toggle("hidden", !svga);
   if (video) {
-    $("previewVideo").src = "data:video/mp4;base64," + p.image_base64;
+    previewUrl = URL.createObjectURL(p.blob);
+    $("previewVideo").src = previewUrl;
   } else if (!svga) {
-    /* Data URL preview: GIF / animated WebP / APNG animate right here. */
-    $("previewImg").src = "data:" + p.content_type + ";base64," + p.image_base64;
+    /* Object-URL preview: GIF / animated WebP / APNG animate here. */
+    previewUrl = URL.createObjectURL(p.blob);
+    $("previewImg").src = previewUrl;
   }
   var soft = TABS[curTab].softMb;
   $("previewInfo").innerHTML = esc(p.fileName) + " · " + esc(p.label) +
@@ -784,8 +866,16 @@ function createItem() {
   if (!picked[tab]) { toast("Choose an animated file first.", true); return; }
   var price = parseInt($("priceInput").value, 10);
   var days = parseInt($("daysInput").value, 10);
-  var img = { image_base64: picked[tab].image_base64,
-    content_type: picked[tab].content_type };
+  if (tab === "gift" && (!price || price <= 0)) {
+    toast("Enter a Diamond price for the gift (more than 0).", true); return;
+  }
+  var btn0 = $("createBtn");
+  btn0.disabled = true;
+  btn0.textContent = "Uploading… 0%";
+  roxUploadDirect(roxUploadKindFor(tab), picked[tab],
+    roxUploadCategoryFor(tab), function (pct) {
+      btn0.textContent = "Uploading… " + pct + "%";
+    }).then(function (img) {
   var call;
   if (tab === "gift") {
     if (!price || price <= 0) {
@@ -812,8 +902,9 @@ function createItem() {
   }
   var btn = $("createBtn");
   btn.disabled = true;
-  btn.textContent = "Creating… uploading animation…";
-  call.then(function () {
+  btn.textContent = "Creating…";
+  return call;
+  }).then(function () {
     toast("✅ Animated " + t.label + " created — auto in the app " +
       (tab === "gift" ? "gift panel" : "Store") +
       ". Give it by ID from the list below.");
@@ -825,8 +916,8 @@ function createItem() {
   }).catch(function (e) {
     toast(errText(e), true);
   }).then(function () {
-    btn.disabled = false;
-    btn.textContent = "Create animated " + TABS[curTab].label;
+    btn0.disabled = false;
+    btn0.textContent = "Create animated " + TABS[curTab].label;
   });
 }
 
@@ -1067,9 +1158,13 @@ function changeAnimation(idx, input) {
   var f = input.files && input.files[0];
   if (!b || !f) return;
   readAnimatedFile(f, TABS[tab].maxMb).then(function (r) {
-    toast("Uploading new animation…");
-    return api(updateAction(tab), { id: b.id,
-      image_base64: r.image_base64, content_type: r.content_type });
+    toast("Uploading new animation… 0%");
+    return roxUploadDirect(roxUploadKindFor(tab), r,
+      roxUploadCategoryFor(tab), function (pct) {
+        toast("Uploading new animation… " + pct + "%");
+      });
+  }).then(function (img) {
+    return api(updateAction(tab), Object.assign({ id: b.id }, img));
   }).then(function () {
     toast("✅ Animation changed. The new animation now plays in the app.");
     loadAll();
