@@ -520,7 +520,7 @@
       <label style="display:block;width:100%;margin-top:8px;padding:12px;border-radius:12px;background:#312e81;color:#fff;font-weight:700;cursor:pointer;text-align:center;box-sizing:border-box">🖼 Change badge image<input type="file" accept="image/*" style="display:none" onchange="changeStaticBadge('ROX Group Admin',this)"></label>
       <hr style="border-color:#ffffff22;margin:18px 0">
       <h3 style="margin:0 0 6px">🏅 Create New Badge</h3>
-      <p class="muted">Upload an image, give it a name, and create it. It will appear here, in the Manager Panel, and in the app Store/Backpack. PNG with transparent background looks best.</p>
+      <p class="muted">Upload an image, give it a name, and create it. Use the Store toggle below: on = shows in the app Store at the Diamond price; off = give by ID only. Holders see it in their Backpack/profile either way. PNG with transparent background looks best.</p>
       <label>Choose an image (PNG / JPG / WebP)</label>
       <input id="badgeCreatorPhoto" type="file" accept="image/*" onchange="onCreatorPhoto('badge',this)">
       <img id="badgeCreatorPreview" class="bg-preview hidden" alt="Badge preview" style="max-width:160px">
@@ -3046,9 +3046,15 @@ function abSelectHtml(id, val) {
     + '<option value="B"' + (val !== "A" ? " selected" : "") + '>B — shows after A</option>'
     + '</select>';
 }
-function badgeSectionSelectHtml(id, val) {
-  var opts = [["official","Official Badge Verify"],["event","Event"],
-    ["vip","VIP"],["various","Various"]];
+function storeToggleHtml(id, checked, label) {
+  return '<label style="display:flex;align-items:center;gap:10px;text-align:left;margin-top:10px">'
+    + '<input id="' + id + '" type="checkbox"' + (checked ? " checked" : "")
+    + ' style="width:22px;height:22px;flex:none">'
+    + '<span>' + (label || "Show in app Store (users can buy it)") + '</span></label>';
+}
+function badgeSectionSelectHtml(id, val, includeOfficial) {
+  var opts = (includeOfficial === false ? [] : [["official","Official Badge Verify"]])
+    .concat([["event","Event"],["vip","VIP"],["various","Various"]]);
   return '<label style="text-align:left">Badge option</label><select id="' + id + '">'
     + opts.map(function (o) {
         return '<option value="' + o[0] + '"'
@@ -3135,7 +3141,9 @@ function createCatalogItem(kind) {
   if (kind === "gift") {
     var gprice = parseInt($("giftCreatorPrice").value, 10);
     if (!gprice || gprice <= 0) { toast("Enter a Diamond price for the gift.", true); done(); return; }
+    var giftShow = $("giftCreatorStore");
     api("create_gift", Object.assign({ name: name, coin_price: gprice,
+      is_active: !giftShow || giftShow.checked,
       sort_group: sortGroup }, img))
       .then(function () { ok("Gift created. It is now in the gift list and in the app."); })
       .catch(function (e) { toast(errText(e), true); }).then(done);
@@ -3143,18 +3151,31 @@ function createCatalogItem(kind) {
     var secEl = $("badgeCreatorSection");
     var section = kind === "officialbadge" ? "official"
       : (secEl ? secEl.value : badgeCategoryTab);
+    var badgeStore = $("badgeCreatorStore");
+    var badgePrice = $("badgeCreatorPrice");
+    var badgeDays = $("badgeCreatorDays");
     api("create_badge", Object.assign({ name: name, badge_section: section,
-      sort_group: sortGroup }, img))
+      sort_group: sortGroup,
+      // Official Badge Verify: no Store toggle/price at all.
+      is_purchasable: section !== "official" && !!(badgeStore && badgeStore.checked),
+      coin_price: section === "official" || !badgePrice
+        ? 0 : (parseInt(badgePrice.value, 10) || 0),
+      duration_days: section === "official" || !badgeDays
+        ? null : (parseInt(badgeDays.value, 10) || null) }, img))
       .then(function () { ok("Badge created in "
         + (section === "official" ? "Official Badge Verify" : section)
-        + ". You can give it by ID below."); })
+        + (section === "official"
+          ? ". It is not in the app Store and cannot be bought — give it by ID below."
+          : ". You can give it by ID below.")); })
       .catch(function (e) { toast(errText(e), true); }).then(done);
   } else {
     var price = parseInt($(kind + "CreatorPrice").value, 10);
     var days = parseInt($(kind + "CreatorDays").value, 10);
+    var itemStore = $(kind + "CreatorStore");
     api("create_catalog_item", Object.assign({
       category: kind === "vipframe" ? "frame" : kind,
       panel_section: kind === "vipframe" ? "vip_frame" : kind,
+      is_purchasable: !itemStore || itemStore.checked,
       name: name, sort_group: sortGroup,
       coin_price: isNaN(price) || price < 0 ? 0 : price,
       duration_days: isNaN(days) || days <= 0 ? null : days }, img))
@@ -3183,7 +3204,12 @@ function badgeCardHtml(b, idx, prefix) {
     + ' <span style="background:#7c3aed;border-radius:8px;padding:1px 8px;font-size:12px">'
     + esc(b.sort_group || "B") + '</span></div>'
     + '<p class="muted">' + (b.is_active === false ? "Inactive · " : "")
-    + "Holders: " + fmt(b.holder_count || 0) + '</p>'
+    + "Holders: " + fmt(b.holder_count || 0)
+    + (badgeSectionOf(b) === "official"
+      ? " · Not in Store — give by ID only"
+      : b.is_purchasable
+        ? " · In Store · 💎 " + fmt(b.coin_price || 0) + " Diamond"
+        : " · Not in Store") + '</p>'
     + '<label style="text-align:left">ROX ID / Special ID</label>'
     + '<input id="' + prefix + 'UserId-' + idx + '" placeholder="e.g. 100">'
     + '<label style="text-align:left">Valid until (panel only)</label>'
@@ -3197,6 +3223,13 @@ function badgeCardHtml(b, idx, prefix) {
     + '<details style="margin-top:10px;text-align:left"><summary style="cursor:pointer;font-weight:700">Edit this badge</summary>'
     + '<label>Name</label><input id="' + prefix + 'EditName-' + idx + '" value="' + esc(b.name) + '" maxlength="60"' + (builtin ? " disabled" : "") + '>'
     + badgeSectionSelectHtml(prefix + "EditSection-" + idx, badgeSectionOf(b))
+    + (badgeSectionOf(b) === "official"
+      ? '<p class="muted">Official Badge Verify — no Store option or price; it never shows in the app Store and cannot be bought.</p>'
+      : storeToggleHtml(prefix + "EditStore-" + idx, !!b.is_purchasable)
+        + '<label>Price in Store (Diamond, 0 = free)</label>'
+        + '<input id="' + prefix + 'EditPrice-' + idx + '" type="number" min="0" step="1" value="' + (b.coin_price || 0) + '">'
+        + '<label>Duration (days, 0 = permanent)</label>'
+        + '<input id="' + prefix + 'EditDays-' + idx + '" type="number" min="0" step="1" value="' + (b.duration_days || 0) + '">')
     + abSelectHtml(prefix + "EditAB-" + idx, b.sort_group || "B")
     + '<label>Replace image (optional)</label><input id="' + prefix + 'EditImg-' + idx + '" type="file" accept="image/*">'
     + '<button onclick="saveBadgeEdit(\'' + prefix + '\',' + idx + ')" style="width:100%;margin-top:10px">Save edit</button>'
@@ -3246,6 +3279,12 @@ function saveBadgeEdit(prefix, idx) {
       name: $(prefix + "EditName-" + idx).value.trim(),
       badge_section: $(prefix + "EditSection-" + idx).value,
       sort_group: $(prefix + "EditAB-" + idx).value };
+    var storeEl = $(prefix + "EditStore-" + idx);
+    if (storeEl) {
+      body.is_purchasable = storeEl.checked;
+      body.coin_price = parseInt($(prefix + "EditPrice-" + idx).value, 10) || 0;
+      body.duration_days = parseInt($(prefix + "EditDays-" + idx).value, 10) || null;
+    }
     if (img) Object.assign(body, img);
     return api("update_badge", body);
   }).then(function () { toast("Badge updated."); loadCustomBadges(); })
@@ -3388,6 +3427,9 @@ function loadCustomItems(kind) {
         + ' <span style="background:#7c3aed;border-radius:8px;padding:1px 8px;font-size:12px">'
         + esc(b.sort_group || "B") + '</span></div>'
         + '<p class="muted">' + (b.is_active === false ? "Inactive · " : "")
+        + (kind === "gift"
+          ? (b.is_active === false ? "Not shown in app · " : "Shown in app · ")
+          : (b.is_purchasable === false ? "Not in Store · " : "In Store · "))
         + "💎 " + fmt(b.coin_price) + " Diamond"
         + (kind === "gift" ? "" : (b.duration_days
             ? " · " + b.duration_days + " days" : " · Permanent")) + '</p>'
@@ -3399,6 +3441,10 @@ function loadCustomItems(kind) {
         + (kind === "gift" ? "" : '<label>Duration (days, 0 = permanent)</label><input id="'
             + kind + 'EditDays-' + idx + '" type="number" min="0" step="1" value="'
             + (b.duration_days || 0) + '">')
+        + storeToggleHtml(kind + "EditStore-" + idx,
+            kind === "gift" ? b.is_active !== false : b.is_purchasable !== false,
+            kind === "gift" ? "Show in app gift panel (users can send it)"
+              : "Show in app Store (users can buy it)")
         + abSelectHtml(kind + "EditAB-" + idx, b.sort_group || "B")
         + '<label>Replace image (optional)</label><input id="' + kind + 'EditImg-' + idx + '" type="file" accept="image/*">'
         + '<button onclick="saveItemEdit(\'' + kind + '\',' + idx + ')" style="width:100%;margin-top:10px">Save edit</button>'
@@ -3421,6 +3467,11 @@ function saveItemEdit(kind, idx) {
       sort_group: $(kind + "EditAB-" + idx).value };
     if (kind !== "gift") {
       body.duration_days = parseInt($(kind + "EditDays-" + idx).value, 10) || null;
+    }
+    var editStore = $(kind + "EditStore-" + idx);
+    if (editStore) {
+      if (kind === "gift") body.is_active = editStore.checked;
+      else body.is_purchasable = editStore.checked;
     }
     if (img) Object.assign(body, img);
     return api(kind === "gift" ? "update_gift" : "update_catalog_item", body);
@@ -3482,7 +3533,7 @@ function sendOfficialNotice() {
   try {
     if (window.SECTION_INFO) {
       SECTION_INFO.officialbadges = ["✅ Official Badge Verify",
-        "Official badges. Owner and assistant both add, edit, replace and delete here — same work for both."];
+        "Official badges. Owner and assistant both add, edit, replace and delete here — same work for both. Never in the app Store and cannot be bought — give by ID only."];
       SECTION_INFO.badges = ["🏅 Badge",
         "Event / VIP / Various badges. Add, edit, delete and give by ID."];
       SECTION_INFO.diamonds = ["🫘 Beans",
@@ -3536,7 +3587,10 @@ function sendOfficialNotice() {
       sec.innerHTML = "<h2>✅ Official Badge Verify</h2>"
         + '<p class="muted">The badges placed here are managed by the owner '
         + "and the assistant equally — whoever adds one, the other can "
-        + "edit, replace or delete it. Both do the same work.</p>"
+        + "edit, replace or delete it. Both do the same work. "
+        + "<b>These never go to the app Store and cannot be bought</b> — "
+        + "there is no Store option or price when adding; give them "
+        + "by ID only.</p>"
         + creatorFormHtml("officialbadge", "Create Official Badge", false, false)
         + '<div id="officialBadgeList"><p class="muted" style="margin-top:12px">Loading…</p></div>';
       badgesCard.parentNode.insertBefore(sec, badgesCard);
@@ -3571,7 +3625,13 @@ function sendOfficialNotice() {
       $("badgeCreatorBtn").parentNode.insertBefore(badgeExtra, $("badgeCreatorBtn"));
     }
     if (badgeExtra && !$("badgeCreatorSection")) {
-      badgeExtra.innerHTML = badgeSectionSelectHtml("badgeCreatorSection", "event")
+      badgeExtra.innerHTML = badgeSectionSelectHtml("badgeCreatorSection", "event", false)
+        + storeToggleHtml("badgeCreatorStore", false)
+        + '<label>Price in Store (Diamond, 0 = free)</label>'
+        + '<input id="badgeCreatorPrice" type="number" min="0" step="1" value="0">'
+        + '<label>Duration (days, 0 = permanent)</label>'
+        + '<input id="badgeCreatorDays" type="number" min="0" step="1" value="0">'
+        + '<p class="muted">Store toggle on = shows in the app Store at this Diamond price. Off = give by ID only. Both can be changed later in Edit.</p>'
         + abSelectHtml("badgeCreatorAB", "B");
     }
     // Creator forms + A/B for frame / gift / entry / VIP frame.
@@ -3601,7 +3661,11 @@ function sendOfficialNotice() {
         $(kind + "CreatorBtn").parentNode.insertBefore(extra, $(kind + "CreatorBtn"));
       }
       if (extra && !$(kind + "CreatorAB")) {
-        extra.innerHTML = abSelectHtml(kind + "CreatorAB", "B");
+        extra.innerHTML = storeToggleHtml(kind + "CreatorStore", true,
+            kind === "gift" ? "Show in app gift panel (users can send it)"
+              : "Show in app Store (users can buy it)")
+          + '<p class="muted">Diamond price is above. Toggle and price can be changed later in Edit.</p>'
+          + abSelectHtml(kind + "CreatorAB", "B");
       }
     });
     // Official Notice image picker.
@@ -3620,7 +3684,7 @@ function sendOfficialNotice() {
       var v = document.createElement("p");
       v.id = "panelVersionMark";
       v.className = "muted";
-      v.textContent = "Panel v32";
+      v.textContent = "Panel v37";
       dash.appendChild(v);
     }
   } catch (e) { /* older panel still works without the new sections */ }
