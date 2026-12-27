@@ -3684,7 +3684,7 @@ function sendOfficialNotice() {
       var v = document.createElement("p");
       v.id = "panelVersionMark";
       v.className = "muted";
-      v.textContent = "Panel v37";
+      v.textContent = "Panel v38";
       dash.appendChild(v);
     }
   } catch (e) { /* older panel still works without the new sections */ }
@@ -3696,5 +3696,128 @@ function previewNoticeImage(input) {
 }
 </script>
 
+<script>
+/* Deleted Items (Shah 2026-12-27): Delete hides an item from the
+   panel but holders keep it. This section lists deleted badges /
+   frames / entries / VIP frames / gifts / backgrounds with every
+   holder ID, so it can be taken off one ID, off every ID, or
+   restored back to its panel section. */
+var deletedRows = [];
+function deletedSectionLabel(r) {
+  var m = { official_badge: "Official Badge Verify", event_badge: "Badge · Event",
+    vip_badge: "Badge · VIP", various_badge: "Badge · Various",
+    gift: "Gift", room_background: "Room Background" };
+  if (m[r.panel_section]) return m[r.panel_section];
+  var c = { medal: "Badge", frame: "Frame", entry: "Entry",
+    vipframe: "VIP Frame", vip_frame: "VIP Frame" };
+  return c[r.category] || r.category || "Item";
+}
+function loadDeletedItems() {
+  var el = document.getElementById("deletedItemsList"); if (!el) return;
+  el.innerHTML = '<p class="muted">Loading…</p>';
+  api("list_deleted_items").then(function (r) {
+    deletedRows = r.deleted || [];
+    renderDeletedItems();
+  }).catch(function (e) {
+    el.innerHTML = '<p class="muted">' + esc(errText(e)) + '</p>';
+  });
+}
+function renderDeletedItems() {
+  var el = document.getElementById("deletedItemsList"); if (!el) return;
+  if (!deletedRows.length) {
+    el.innerHTML = '<p class="muted">No deleted items. Anything you Delete from a panel section will appear here with the IDs that still hold it.</p>';
+    return;
+  }
+  el.innerHTML = deletedRows.map(function (r, idx) {
+    var img = (r.image_url && /^https?:/.test(r.image_url))
+      ? '<img src="' + esc(r.image_url) + '" alt="" style="width:72px;height:72px;object-fit:contain;border-radius:14px;background:#160a2e">'
+      : '<div style="font-size:44px">🗑️</div>';
+    var holders = (r.holders || []).map(function (h, hi) {
+      return '<div style="display:flex;align-items:center;gap:10px;border:1px solid #3b2566;border-radius:12px;padding:8px 10px;margin-top:8px;text-align:left">'
+        + (h.avatar_url ? '<img src="' + esc(h.avatar_url) + '" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover">' : '<div style="font-size:26px">👤</div>')
+        + '<div style="flex:1;min-width:0"><b>' + esc(h.name || "—") + '</b>'
+        + '<div class="muted">ID ' + esc(h.rox_id)
+        + (h.expires_at ? ' · Valid until ' + esc(String(h.expires_at).slice(0, 10)) : ' · Permanent')
+        + '</div></div>'
+        + '<button onclick="removeDeletedFromUser(' + idx + ',' + hi + ')" style="background:#7f1d1d;flex:0 0 auto">Remove from this ID</button></div>';
+    }).join("");
+    return '<div style="border:1px solid #3b2566;border-radius:14px;padding:12px;margin-top:12px;text-align:center">'
+      + img
+      + '<div style="font-weight:800;margin-top:6px">' + esc(r.name) + '</div>'
+      + '<p class="muted">' + esc(deletedSectionLabel(r)) + ' · Deleted from panel · Holders: '
+      + fmt((r.holders || []).length) + '</p>'
+      + (holders || '<p class="muted">Nobody holds this item now.</p>')
+      + ((r.holders || []).length
+        ? '<button onclick="removeDeletedFromAll(' + idx + ')" style="width:100%;margin-top:10px;background:#450a0a">Remove from ALL IDs (' + fmt(r.holders.length) + ')</button>' : '')
+      + '<button onclick="restoreDeletedItem(' + idx + ')" style="width:100%;margin-top:8px;background:#14532d">♻️ Restore to panel</button>'
+      + '</div>';
+  }).join("");
+}
+function removeDeletedFromUser(idx, hi) {
+  var r = deletedRows[idx]; if (!r) return;
+  var h = (r.holders || [])[hi]; if (!h) return;
+  if (!confirm('Remove "' + r.name + '" from ' + (h.name || "this ID") + ' (ID ' + h.rox_id + ')?')) return;
+  api("remove_deleted_item_from_user", { kind: r.kind, item_id: r.id, user_id: h.user_id })
+    .then(function () { toast(r.name + " removed from ID " + h.rox_id + "."); loadDeletedItems(); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function removeDeletedFromAll(idx) {
+  var r = deletedRows[idx]; if (!r) return;
+  if (!confirm('Remove "' + r.name + '" from ALL ' + (r.holders || []).length + ' IDs that hold it?')) return;
+  api("remove_deleted_item_from_all", { kind: r.kind, item_id: r.id })
+    .then(function (res) { toast(r.name + " removed from " + fmt(res.removed || 0) + " IDs."); loadDeletedItems(); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function restoreDeletedItem(idx) {
+  var r = deletedRows[idx]; if (!r) return;
+  if (!confirm('Restore "' + r.name + '" back to the ' + deletedSectionLabel(r) + ' section? Holders keep it.')) return;
+  api("restore_deleted_item", { kind: r.kind, item_id: r.id })
+    .then(function () {
+      toast(r.name + " restored to the panel.");
+      loadDeletedItems();
+      if (typeof loadCustomBadges === "function") loadCustomBadges();
+    })
+    .catch(function (e) { toast(errText(e), true); });
+}
+(function () {
+  try {
+    if (window.SECTION_INFO) {
+      SECTION_INFO.deleted = ["🗑️ Deleted Items",
+        "Deleted badges, frames, entries, VIP frames, gifts and backgrounds. See which IDs still hold each one, remove it from one ID or from all IDs, or restore it back to its panel section."];
+    }
+    var nav = document.getElementById("navTabs");
+    if (nav && !nav.querySelector('[data-nav="deleted"]')) {
+      var b = document.createElement("button");
+      b.setAttribute("data-nav", "deleted");
+      b.textContent = "🗑️ Deleted Items";
+      b.onclick = function () { showSection("deleted"); loadDeletedItems(); };
+      nav.appendChild(b);
+    }
+    var main = document.getElementById("mainView");
+    if (main && !document.getElementById("deletedItemsCard")) {
+      var sec = document.createElement("section");
+      sec.className = "card";
+      sec.id = "deletedItemsCard";
+      sec.setAttribute("data-groups", "deleted");
+      sec.style.display = "none";
+      sec.innerHTML = '<div class="row"><div><h2 style="margin:0">🗑️ Deleted Items</h2>'
+        + '<p class="muted">Delete removes an item from its panel section, but IDs that already received it keep it. '
+        + 'Here every deleted badge, frame, entry, VIP frame, gift and room background is listed with the IDs that still hold it. '
+        + 'Remove it from one ID, remove it from all IDs, or Restore it back to its section.</p></div>'
+        + '<button class="ghost narrow" onclick="loadDeletedItems()">Refresh</button></div>'
+        + '<div id="deletedItemsList"><p class="muted">Open this section to load deleted items.</p></div>';
+      main.appendChild(sec);
+    }
+    var dash = document.querySelector('[data-groups="dashboard"] .quick-grid');
+    if (dash && !document.getElementById("deletedQuickBtn")) {
+      var q = document.createElement("button");
+      q.id = "deletedQuickBtn";
+      q.innerHTML = "<b>🗑️</b>Deleted Items";
+      q.onclick = function () { showSection("deleted"); loadDeletedItems(); };
+      dash.appendChild(q);
+    }
+  } catch (e) { /* panel still works without Deleted Items */ }
+})();
+</script>
 </body>
 </html>
