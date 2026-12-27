@@ -444,8 +444,8 @@
         <button class="ghost narrow" onclick="loadRoomBackgrounds()">Refresh</button>
       </div>
 
-      <label for="bgPhoto">Choose an image (JPG / PNG)</label>
-      <input id="bgPhoto" type="file" accept="image/*" onchange="onBgPhoto(this)">
+      <label for="bgPhoto">Choose an image or MP4 video</label>
+      <input id="bgPhoto" type="file" accept="image/*,video/mp4,.mp4" onchange="onBgPhoto(this)">
       <img id="bgPreview" class="bg-preview hidden" alt="Background preview">
       <p class="muted" id="bgPhotoInfo" style="margin-top:6px"></p>
       <button class="ghost small hidden" id="bgPhotoClear" onclick="clearBgPhoto()"
@@ -2866,7 +2866,7 @@ function loadGameRounds() {
 
 // ---- Room backgrounds (image upload, free/Diamond price, on/off) ----
 var bgRows = [], bgSeq = 0, bgBusy = {}, bgAdding = false;
-var bgImageBase64 = null; // JPEG base64 (without the data: part), content_type always image/jpeg
+var bgImageBase64 = null; var bgContentType = "image/jpeg";
 function bgIsFree(row) {
   return row.is_free === true || row.is_free === 1 || row.is_free === "true";
 }
@@ -2905,7 +2905,7 @@ function syncBgFree() {
   if (free) $("bgPrice").value = "";
 }
 function clearBgPhoto() {
-  bgImageBase64 = null;
+  bgImageBase64 = null; bgContentType = "image/jpeg";
   $("bgPhoto").value = "";
   $("bgPreview").src = "";
   $("bgPreview").classList.add("hidden");
@@ -2915,8 +2915,19 @@ function clearBgPhoto() {
 function onBgPhoto(input) {
   var file = input.files && input.files[0];
   if (!file) return;
+  if ((file.type === "video/mp4") ||
+      (file.name || "").toLowerCase().slice(-4) === ".mp4") {
+    roxReadItemFile(file, 1080).then(function (r) {
+      bgImageBase64 = r.image_base64; bgContentType = r.content_type;
+      $("bgPreview").classList.add("hidden");
+      $("bgPhotoClear").classList.remove("hidden");
+      $("bgPhotoInfo").textContent = file.name + " · MP4 video background · " +
+        fmt(Math.round(r.image_base64.length * 3 / 4 / 1024)) + " KB";
+    }).catch(function (e) { toast(errText(e), true); clearBgPhoto(); });
+    return;
+  }
   if (file.type && file.type.indexOf("image/") !== 0) {
-    toast("Choose an image — JPG or PNG.", true);
+    toast("Choose an image or MP4 video.", true);
     clearBgPhoto();
     return;
   }
@@ -2971,7 +2982,7 @@ function addRoomBackground() {
   var name = $("bgName").value.trim();
   if (!name) { toast("Enter a background name.", true); $("bgName").focus(); return; }
   if (!bgImageBase64) {
-    toast("Choose an image first.", true);
+    toast("Choose an image or MP4 video first.", true);
     $("bgPhoto").focus();
     return;
   }
@@ -2988,7 +2999,7 @@ function addRoomBackground() {
   btn.textContent = "Uploading…";
   api("create_room_background", {
     name: name, price_coins: price, is_free: free,
-    image_base64: bgImageBase64, content_type: "image/jpeg"
+    image_base64: bgImageBase64, content_type: bgContentType
   }).then(function () {
     toast("Background added: " + name +
       (free ? " (Free)" : " (💎 " + fmt(price) + " Diamond)"));
@@ -3017,7 +3028,9 @@ function renderRoomBackgrounds(rows) {
   $("bgList").innerHTML = '<div class="bg-grid">' + rows.map(function (r, idx) {
     var free = bgIsFree(r), active = bgIsActive(r);
     var thumb = r.image_url
-      ? '<img class="bg-thumb" src="' + esc(r.image_url) + '" alt="">'
+      ? (String(r.image_url).split("?")[0].toLowerCase().slice(-4) === ".mp4"
+        ? '<video class="bg-thumb" src="' + esc(r.image_url) + '" autoplay muted loop playsinline preload="metadata"></video>'
+        : '<img class="bg-thumb" src="' + esc(r.image_url) + '" alt="">')
       : '<div class="bg-thumb bg-thumb-grad" style="background:' +
         esc(bgGradientCss(r.gradient)) + '">🖼️</div>';
     return '<div class="bg-item' + (active ? "" : " inactive") + '">' + thumb +
@@ -3044,7 +3057,7 @@ function renderRoomBackgrounds(rows) {
       '<button class="ghost small" onclick="saveBgPrice(' + idx + ', this)">Save Price</button>' +
       '<button class="danger small narrow" onclick="deleteRoomBackground(' + idx +
       ', this)">Delete</button>' +
-      '<label style="display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;background:#312e81;color:#fff;font-weight:700;cursor:pointer;text-align:center;box-sizing:border-box">🖼 Change image<input type="file" accept="image/*" style="display:none" onchange="changeBgImage(' + idx + ',this)"></label>' +
+      '<label style="display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;background:#312e81;color:#fff;font-weight:700;cursor:pointer;text-align:center;box-sizing:border-box">🖼 Change image<input type="file" accept="image/*,video/mp4,.mp4" style="display:none" onchange="changeBgImage(' + idx + ',this)"></label>' +
       "</div></div>";
   }).join("") + "</div>";
 }
@@ -3797,11 +3810,13 @@ function sendOfficialNotice() {
     var noticeBody = $("officialNoticeBody");
     if (noticeBody && !$("officialNoticeImage")) {
       var wrap2 = document.createElement("div");
-      wrap2.innerHTML = "<label>Notice image (optional)</label>"
-        + '<input id="officialNoticeImage" type="file" accept="image/*" '
+      wrap2.innerHTML = "<label>Notice image / MP4 video (optional)</label>"
+        + '<input id="officialNoticeImage" type="file" accept="image/*,video/mp4,.mp4" '
         + 'onchange="previewNoticeImage(this)">'
         + '<img id="officialNoticePreview" class="hidden" alt="" '
-        + 'style="width:100%;max-height:260px;object-fit:contain;border-radius:14px;background:#160a2e;margin-top:8px">';
+        + 'style="width:100%;max-height:260px;object-fit:contain;border-radius:14px;background:#160a2e;margin-top:8px">'
+        + '<video id="officialNoticeVideoPreview" class="hidden" controls autoplay muted loop playsinline '
+        + 'style="width:100%;max-height:260px;border-radius:14px;background:#160a2e;margin-top:8px"></video>';
       noticeBody.after(wrap2);
     }
     var dash = document.querySelector('[data-groups="dashboard"]');
@@ -3816,8 +3831,14 @@ function sendOfficialNotice() {
 })();
 function previewNoticeImage(input) {
   var f = input.files && input.files[0]; if (!f) return;
+  var isVideo = (f.type === "video/mp4") ||
+    (f.name || "").toLowerCase().slice(-4) === ".mp4";
   var pv = $("officialNoticePreview");
-  if (pv) { pv.src = URL.createObjectURL(f); pv.classList.remove("hidden"); }
+  var vv = $("officialNoticeVideoPreview");
+  if (pv) pv.classList.toggle("hidden", isVideo);
+  if (vv) vv.classList.toggle("hidden", !isVideo);
+  var el = isVideo ? vv : pv;
+  if (el) el.src = URL.createObjectURL(f);
 }
 </script>
 
