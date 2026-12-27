@@ -290,16 +290,17 @@
 
     <section class="card">
       <h2 id="formTitle">Add animated Entry</h2>
-      <p class="muted">Animated files only: GIF, animated WebP, APNG or SVGA.
+      <p class="muted">Animated files only: MP4 video, GIF, animated WebP, APNG or SVGA.
         Still pictures (PNG/JPG) are not accepted here — add those in the
         Owner/Manager Panel.</p>
 
       <label>Animation file</label>
       <input id="fileInput" type="file"
-        accept="image/gif,image/webp,image/png,.svga,.apng"
+        accept="video/mp4,.mp4,image/gif,image/webp,image/png,.svga,.apng"
         onchange="onFile(this)">
       <div class="preview-box checker hidden" id="previewBox">
         <img id="previewImg" alt="" class="hidden">
+        <video id="previewVideo" class="hidden" controls autoplay muted loop playsinline style="max-width:100%;max-height:340px;border-radius:14px"></video>
         <div class="svga-tile hidden" id="previewSvga">🎞️<span>SVGA</span></div>
         <p class="muted" id="previewInfo" style="margin-top:10px"></p>
       </div>
@@ -355,8 +356,9 @@
     <section class="card guide">
       <h2><span class="icon3d icon-sm i-bolt"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 2 4.5 13.5H11L9.6 22 19 10h-6.6z" fill="#fff"/></svg></span>Keep animation smooth</h2>
       <ul>
-        <li>Recommended size: <b>Gift / Entry ≤ 2 MB</b>,
-            <b>Frame / VIP Frame / Badge ≤ 1 MB</b>.</li>
+        <li>MP4 video works too — pick the video file and it plays in the app.</li>
+        <li>Recommended size: <b>Gift / Entry ≤ 5 MB</b>,
+            <b>Frame / VIP Frame / Badge ≤ 2 MB</b> (max 25 MB, Badge 10 MB).</li>
         <li>Square picture with a transparent background looks best.</li>
         <li>Your animation is kept exactly as uploaded and plays in the app —
             it is never flattened into a still picture.</li>
@@ -406,9 +408,9 @@ var ERR_EN = {
   badge_name_taken: "A badge with this name already exists. Choose another name.",
   item_name_taken: "An item with this name already exists in this category. Choose another name.",
   bad_name: "Enter a valid name (1-60 characters).",
-  bad_image: "That animation could not be read. Choose a GIF, animated WebP, APNG or SVGA file.",
+  bad_image: "That animation could not be read. Choose an MP4 video, GIF, animated WebP, APNG or SVGA file.",
   image_too_large: "That file is too large. Choose a smaller animation.",
-  bad_content_type: "Choose a GIF, animated WebP, APNG or SVGA file.",
+  bad_content_type: "Choose an MP4 video, GIF, animated WebP, APNG or SVGA file.",
   image_required: "Choose an animation file first.",
   builtin_gift_protected: "Built-in gifts cannot be deleted.",
   builtin_badge_protected: "Built-in badges cannot be deleted.",
@@ -562,6 +564,10 @@ function roxBytesContain(bytes, text) {
 function roxAnimatedKind(file, bytes) {
   var name = (file.name || "").toLowerCase();
   var head = roxBytesText(bytes, 0, 12);
+  if (head.slice(4, 8) === "ftyp" &&
+      (name.slice(-4) === ".mp4" || (file.type || "") === "video/mp4")) {
+    return { content_type: "video/mp4", label: "MP4 video animation" };
+  }
   if (name.slice(-5) === ".svga") {
     return { content_type: "application/octet-stream", label: "SVGA animation" };
   }
@@ -586,7 +592,7 @@ function roxBytesBase64(bytes) {
   return btoa(out);
 }
 var STILL_MSG = "This is a still picture — Animation Panel only takes " +
-  "animated files (GIF, animated WebP, APNG, SVGA). Add still pictures " +
+  "animated files (MP4 video, GIF, animated WebP, APNG, SVGA). Add still pictures " +
   "in the Owner/Manager Panel.";
 /* Reads an animated file byte-for-byte (never resized/flattened).
    Rejects still pictures and oversize files. maxMb: 10, badge 5. */
@@ -612,12 +618,16 @@ function sizeText(n) {
 function isAnimatedUrl(url) {
   if (!url || !/^https?:/.test(url)) return false;
   var path = url.split("?")[0].toLowerCase();
-  return /\.(gif|webp|apng|svga)$/.test(path);
+  return /\.(mp4|gif|webp|apng|svga)$/.test(path);
 }
 function thumbHtml(url) {
   var path = String(url || "").split("?")[0].toLowerCase();
   if (path.slice(-5) === ".svga") {
     return '<div class="svga-tile">🎞️<span>SVGA</span></div>';
+  }
+  if (path.slice(-4) === ".mp4") {
+    return '<div class="thumb-wrap checker"><video class="thumb" src="'
+      + esc(url) + '" autoplay muted loop playsinline preload="metadata"></video></div>';
   }
   return '<div class="thumb-wrap checker"><img class="thumb" src="'
     + esc(url) + '" alt="" loading="lazy" decoding="async"></div>';
@@ -625,11 +635,11 @@ function thumbHtml(url) {
 
 /* ===== Tabs ===== */
 var TABS = {
-  entry: { label: "Entry", list: "Animated Entries", maxMb: 10, softMb: 2 },
-  gift:  { label: "Gift", list: "Animated Gifts", maxMb: 10, softMb: 2 },
-  frame: { label: "Frame", list: "Animated Frames", maxMb: 10, softMb: 1 },
-  vip:   { label: "VIP Frame", list: "Animated VIP Frames", maxMb: 10, softMb: 1 },
-  badge: { label: "Badge", list: "Animated Badges", maxMb: 5, softMb: 1 }
+  entry: { label: "Entry", list: "Animated Entries", maxMb: 25, softMb: 5 },
+  gift:  { label: "Gift", list: "Animated Gifts", maxMb: 25, softMb: 5 },
+  frame: { label: "Frame", list: "Animated Frames", maxMb: 25, softMb: 2 },
+  vip:   { label: "VIP Frame", list: "Animated VIP Frames", maxMb: 25, softMb: 2 },
+  badge: { label: "Badge", list: "Animated Badges", maxMb: 10, softMb: 2 }
 };
 var curTab = "entry";
 var picked = {};        /* tab -> readAnimatedFile result */
@@ -691,9 +701,13 @@ function showPreview() {
   if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
   if (!p) return;
   var svga = p.content_type === "application/octet-stream";
-  $("previewImg").classList.toggle("hidden", svga);
+  var video = p.content_type === "video/mp4";
+  $("previewImg").classList.toggle("hidden", svga || video);
+  $("previewVideo").classList.toggle("hidden", !video);
   $("previewSvga").classList.toggle("hidden", !svga);
-  if (!svga) {
+  if (video) {
+    $("previewVideo").src = "data:video/mp4;base64," + p.image_base64;
+  } else if (!svga) {
     /* Data URL preview: GIF / animated WebP / APNG animate right here. */
     $("previewImg").src = "data:" + p.content_type + ";base64," + p.image_base64;
   }
@@ -863,7 +877,7 @@ function renderList() {
       + ' <span class="chip">' + esc(b.sort_group || "B") + "</span></div>"
       + '<p class="muted" style="margin-top:4px">' + esc(meta) + "</p>"
       + '<label class="change-label">🎞️ Change animation'
-      + '<input type="file" accept="image/gif,image/webp,image/png,.svga,.apng"'
+      + '<input type="file" accept="video/mp4,.mp4,image/gif,image/webp,image/png,.svga,.apng"'
       + ' style="display:none" onchange="changeAnimation(' + idx + ',this)"></label>'
       + '<button class="danger" style="width:100%;margin-top:8px"'
       + ' onclick="deleteItem(' + idx + ')">Delete ' + esc(b.name) + "</button>"
