@@ -412,6 +412,11 @@ var ERR_EN = {
   image_too_large: "That file is too large. Choose a smaller animation.",
   bad_content_type: "Choose an MP4 video, GIF, animated WebP, APNG or SVGA file.",
   image_required: "Choose an animation file first.",
+  user_not_found: "No user with that ID. Check the ROX ID / Special ID.",
+  item_not_found: "That item was not found. Refresh the list.",
+  gift_not_found: "That gift was not found. Refresh the list.",
+  badge_not_found: "That badge was not found. Refresh the list.",
+  badge_inactive: "That badge is inactive — activate it first.",
   builtin_gift_protected: "Built-in gifts cannot be deleted.",
   builtin_badge_protected: "Built-in badges cannot be deleted.",
   builtin_item_protected: "Built-in items cannot be deleted.",
@@ -678,9 +683,11 @@ function setTab(tab) {
   $("badgeSectionWrap").classList.toggle("hidden", tab !== "badge");
   $("priceLabel").textContent = tab === "gift"
     ? "Price (Diamond, must be more than 0)" : "Price (Diamond, 0 = free)";
+  $("storeInput").checked = true;
+  $("storeInput").disabled = true;
   $("storeLabel").textContent = tab === "gift"
-    ? "Show in app gift panel (users can send it)"
-    : "Show in app Store (users can buy it)";
+    ? "✅ Auto: shows in app gift panel (users can send it)"
+    : "✅ Auto: shows in app Store (users can buy it)";
   restoreForm();
   syncBadgeSection();
   renderList();
@@ -753,12 +760,12 @@ function createItem() {
       toast("Enter a Diamond price for the gift (more than 0).", true); return;
     }
     call = api("create_gift", Object.assign({ name: name, coin_price: price,
-      is_active: $("storeInput").checked, sort_group: $("abInput").value }, img));
+      is_active: true, sort_group: $("abInput").value }, img));
   } else if (tab === "badge") {
     var section = $("badgeSection").value;
     call = api("create_badge", Object.assign({ name: name,
       badge_section: section, sort_group: $("abInput").value,
-      is_purchasable: section !== "official" && $("storeInput").checked,
+      is_purchasable: section !== "official",
       coin_price: section === "official" || isNaN(price) || price < 0 ? 0 : price,
       duration_days: section === "official" || isNaN(days) || days <= 0
         ? null : days }, img));
@@ -766,7 +773,7 @@ function createItem() {
     call = api("create_catalog_item", Object.assign({
       category: tab === "vip" ? "frame" : tab,
       panel_section: tab === "vip" ? "vip_frame" : tab,
-      is_purchasable: $("storeInput").checked,
+      is_purchasable: true,
       name: name, sort_group: $("abInput").value,
       coin_price: isNaN(price) || price < 0 ? 0 : price,
       duration_days: isNaN(days) || days <= 0 ? null : days }, img));
@@ -775,8 +782,9 @@ function createItem() {
   btn.disabled = true;
   btn.textContent = "Creating… uploading animation…";
   call.then(function () {
-    toast("✅ Animated " + t.label + " created. It is in the list below " +
-      "and plays in the app.");
+    toast("✅ Animated " + t.label + " created — auto in the app " +
+      (tab === "gift" ? "gift panel" : "Store") +
+      ". Give it by ID from the list below.");
     delete picked[tab];
     delete formState[tab];
     restoreForm();
@@ -831,6 +839,9 @@ function loadAll() {
     catalogCache = r[0] || {};
     badgeCache = (r[1] && r[1].badges) || [];
     renderList();
+    autoStoreAnimated().then(function (changed) {
+      if (changed) loadAll();
+    });
   }).catch(function (e) {
     $("itemList").innerHTML = '<p class="muted" style="margin-top:12px">' +
       esc(errText(e)) + "</p>";
@@ -876,6 +887,14 @@ function renderList() {
       + '<div class="iname">' + esc(b.name)
       + ' <span class="chip">' + esc(b.sort_group || "B") + "</span></div>"
       + '<p class="muted" style="margin-top:4px">' + esc(meta) + "</p>"
+      + '<label>Give by ID (ROX ID / Special ID)</label>'
+      + '<input id="giveId-' + idx + '" placeholder="e.g. 100001" autocomplete="off">'
+      + (tab === "gift" ? ""
+          : '<label>Give for days (0 = permanent)</label>'
+            + '<input id="giveDays-' + idx + '" type="number" min="0" step="1" value="'
+            + (b.duration_days || 0) + '">')
+      + '<button style="width:100%;margin-top:8px" onclick="giveById('
+      + idx + ')">🎁 Give ' + esc(b.name) + ' to this ID</button>'
       + '<label class="change-label">🎞️ Change animation'
       + '<input type="file" accept="video/mp4,.mp4,image/gif,image/webp,image/png,.svga,.apng"'
       + ' style="display:none" onchange="changeAnimation(' + idx + ',this)"></label>'
@@ -918,6 +937,69 @@ function renderList() {
       + "this item in place — same item, holders keep it.</p>"
       + "</details></div>";
   }).join("");
+}
+/* Give this animated item straight to a user ID (Shah, 2026-12-27).
+   Entry/Frame/VIP Frame/Badge land in their Inventory equipped;
+   a Gift is sent to them (they also get its 40% Beans). */
+function giveById(idx) {
+  var tab = curTab, b = (rowsCache[tab] || [])[idx];
+  if (!b) return;
+  var uid = ($("giveId-" + idx).value || "").trim();
+  if (!uid) { toast("Enter the user ID first.", true); return; }
+  var daysEl = $("giveDays-" + idx);
+  var days = daysEl ? parseInt(daysEl.value, 10) : 0;
+  var call;
+  if (tab === "gift") {
+    call = api("grant_gift", { rox_id: uid, gift_id: b.id });
+  } else if (tab === "badge") {
+    var body = { rox_id: uid, badge: b.name };
+    if (days > 0) body.duration_days = days; else body.permanent = true;
+    call = api("grant_badge", body);
+  } else {
+    call = api("grant_item", { rox_id: uid, item_id: b.id,
+      duration_days: days > 0 ? days : null });
+  }
+  toast("Giving " + b.name + " to ID " + uid + "…");
+  call.then(function (r) {
+    toast("✅ " + b.name + " given to ID " + uid +
+      (tab === "gift" && r && r.diamonds
+        ? " (+" + fmt(r.diamonds) + " Beans)" : "") +
+      (r && r.already ? " — they already had it, expiry updated." : "."));
+  }).catch(function (e) { toast(errText(e), true); });
+}
+/* Auto Store (Shah, 2026-12-27): every animated item belongs in the
+   app Store / gift panel automatically. Anything added earlier
+   with the toggle off is switched on when this panel loads.
+   Official badges never go to Store. */
+var autoStoreDone = false;
+function autoStoreAnimated() {
+  if (autoStoreDone) return Promise.resolve(false);
+  autoStoreDone = true;
+  var jobs = [];
+  ((catalogCache && catalogCache.gifts) || []).forEach(function (g) {
+    if (isAnimatedUrl(g.icon_url) && g.is_active === false) {
+      jobs.push(api("update_gift", { id: g.id, is_active: true })
+        .catch(function () {}));
+    }
+  });
+  ((catalogCache && catalogCache.store_items) || []).forEach(function (i) {
+    if (isAnimatedUrl(i.asset_url) && !i.is_purchasable &&
+        i.panel_section !== "official_badge") {
+      jobs.push(api("update_catalog_item",
+        { id: i.id, is_purchasable: true, is_active: true })
+        .catch(function () {}));
+    }
+  });
+  (badgeCache || []).forEach(function (b) {
+    if (isAnimatedUrl(b.asset_url) && !b.is_purchasable &&
+        badgeSectionOf(b) !== "official") {
+      jobs.push(api("update_badge",
+        { id: b.id, is_purchasable: true, is_active: true })
+        .catch(function () {}));
+    }
+  });
+  if (!jobs.length) return Promise.resolve(false);
+  return Promise.all(jobs).then(function () { return true; });
 }
 function updateAction(tab) {
   return tab === "gift" ? "update_gift"
