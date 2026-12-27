@@ -289,7 +289,13 @@
       <div id="diamondLimitOwner" class="hidden">
         <label>Partner Diamond limit (total Diamond the partner can give)</label>
         <input id="diamondLimitInput" type="number" min="0" step="1"
-          placeholder="e.g. 100000">
+          placeholder="e.g. 50000000 (50 million)">
+        <div class="row" style="margin-top:8px">
+          <button class="ghost" onclick="setLimitQuick(10000000)">10 million</button>
+          <button class="ghost" onclick="setLimitQuick(30000000)">30 million</button>
+          <button class="ghost" onclick="setLimitQuick(50000000)">50 million</button>
+          <button class="ghost" onclick="setLimitQuick(100000000)">100 million</button>
+        </div>
         <p class="muted" style="margin-top:6px">Counts every Diamond give by
           the partner/manager from any panel: direct Diamond, Diamond to a
           reseller, gift / frame / entry / VIP / badge give-by-ID (item
@@ -447,6 +453,7 @@ var ERR_EN = {
   unauthorized: "Your login has expired. Log in again in the Owner or Manager Panel.",
   forbidden: "This Gmail has no admin role.",
   owner_only: "Only the owner can do this.",
+  admin_only: "This panel account cannot do this. Log in with the Owner or Manager Gmail and unlock the panel, then try again.",
   not_owner: "Only the owner can do this.",
   bad_limit: "Enter a valid Diamond limit (0 or more).",
   partner_diamond_limit_exceeded: "Diamond limit finished — the owner set a Diamond limit for the partner panel, and this give would pass it. Ask the owner to raise the limit in the Animation Panel."
@@ -920,6 +927,11 @@ function renderList() {
             + (b.duration_days || 0) + '">')
       + '<button style="width:100%;margin-top:8px" onclick="giveById('
       + idx + ')">🎁 Give ' + esc(b.name) + ' to this ID</button>'
+      + (tab === "gift"
+          ? '<p class="muted" style="margin-top:6px">A sent gift cannot be taken back.</p>'
+          : '<button class="ghost" style="width:100%;margin-top:8px"'
+            + ' onclick="removeFromId(' + idx + ')">↩️ Remove '
+            + esc(b.name) + ' from this ID</button>')
       + '<label class="change-label">🎞️ Change animation'
       + '<input type="file" accept="video/mp4,.mp4,image/gif,image/webp,image/png,.svga,.apng"'
       + ' style="display:none" onchange="changeAnimation(' + idx + ',this)"></label>'
@@ -991,6 +1003,25 @@ function giveById(idx) {
       (tab === "gift" && r && r.diamonds
         ? " (+" + fmt(r.diamonds) + " Beans)" : "") +
       (r && r.already ? " — they already had it, expiry updated." : "."));
+  }).catch(function (e) { toast(errText(e), true); });
+}
+/* Take this animated item back from a user ID (Shah, 2026-12-27):
+   same ID box as Give. Badge -> remove_badge, Entry/Frame/VIP ->
+   remove_item. */
+function removeFromId(idx) {
+  var tab = curTab, b = (rowsCache[tab] || [])[idx];
+  if (!b) return;
+  var uid = ($("giveId-" + idx).value || "").trim();
+  if (!uid) { toast("Enter the user ID first.", true); return; }
+  if (!confirm('Remove "' + b.name + '" from ID ' + uid + "?")) return;
+  var call = tab === "badge"
+    ? api("remove_badge", { rox_id: uid, badge: b.name })
+    : api("remove_item", { rox_id: uid, item_id: b.id });
+  toast("Removing " + b.name + " from ID " + uid + "…");
+  call.then(function (r) {
+    toast(r && r.removed
+      ? "✅ " + b.name + " removed from ID " + uid + "."
+      : "ID " + uid + " did not have " + b.name + ".");
   }).catch(function (e) { toast(errText(e), true); });
 }
 /* Auto Store (Shah, 2026-12-27): every animated item belongs in the
@@ -1154,6 +1185,10 @@ function refreshDiamondLimit() {
     }
     renderDiamondLimit(meInfo);
   }).catch(function () {});
+}
+function setLimitQuick(v) {
+  $("diamondLimitInput").value = v;
+  toast("Limit set to " + fmt(v) + " — now press Save partner limit.");
 }
 function saveDiamondLimit() {
   var v = parseInt($("diamondLimitInput").value, 10);
