@@ -1039,6 +1039,7 @@ var ERR_EN = {
   background_not_found: "Background not found. Refresh and check again.",
   room_background_not_found: "Background not found. Refresh and check again.",
   "Failed to fetch": "Network is weak — keep this page open and try again.",
+  "HTTP 546": "Server was busy (HTTP 546) — keep this page open and tap Create again. Your file and details stay as they are.",
   upload_not_found: "The upload did not finish. Try again."
 };
 function errText(e) {
@@ -1163,6 +1164,22 @@ function apiOnce(action, extra) {
   });
 }
 
+
+/* HTTP 546 fix (2026-12-28): Supabase kills an edge-function
+   worker that runs out of CPU/memory and answers 546. The file
+   itself is already in Storage by then, so re-sending the same
+   create/update call (same uploaded_path, no re-upload) is safe
+   and lands on a fresh worker. Money/give actions are NOT
+   retried — a repeat could double-give. */
+function roxRetrySafe(action) {
+  return /^(create_(gift|badge|catalog_item|room_background)|update_|list_|get_|catalog$|me$|stats$|diamond_stats$|manager_overview$|login_request_status$|game_server_(stats|rounds)$)/.test(action);
+}
+function roxServerBusy(e) {
+  return e && (e.status === 546 || e.status === 502 ||
+    e.status === 503 || e.status === 504 ||
+    e.message === "Failed to fetch");
+}
+
 function api(action, extra, retried) {
   return ensureToken().then(function () {
     return apiOnce(action, extra);
@@ -1174,6 +1191,11 @@ function api(action, extra, retried) {
       });
     }
     if (e && e.message === "unauthorized") { clearAuth(); show("loginView"); }
+    if (roxServerBusy(e) && roxRetrySafe(action) && (retried || 0) < 4) {
+      return new Promise(function (res) {
+        setTimeout(res, 1500 * ((retried || 0) + 1));
+      }).then(function () { return api(action, extra, (retried || 0) + 1); });
+    }
     throw e;
   });
 }

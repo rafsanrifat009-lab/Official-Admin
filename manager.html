@@ -598,6 +598,7 @@ var ERR={
  bad_image:"That picture could not be read. Try another JPG/PNG.", image_too_large:"Picture is too large.",
  bad_content_type:"Use a JPG, PNG or WebP picture.",
  "Failed to fetch":"Network is weak — keep this page open and try again.",
+ "HTTP 546":"Server was busy (HTTP 546) — keep this page open and tap Create again. Your file and details stay as they are.",
  upload_not_found:"The upload did not finish. Try again."
 };
 function errText(e){var m=(e&&e.message)||String(e||"");return ERR[m]||("Something went wrong: "+m);}
@@ -705,6 +706,12 @@ function apiOnce(action,extra){
     });
   });
 }
+
+/* HTTP 546 fix (2026-12-28): retry safe create/update/list calls
+   on a fresh worker; never retry give/money actions. */
+function roxRetrySafe(action){return /^(create_(gift|badge|catalog_item|room_background)|update_|list_|get_|catalog$|me$|stats$|diamond_stats$|manager_overview$|login_request_status$|game_server_(stats|rounds)$)/.test(action);}
+function roxServerBusy(e){return e&&(e.status===546||e.status===502||e.status===503||e.status===504||e.message==="Failed to fetch");}
+
 function api(action,extra,retried){
   return ensureToken().then(function(){return apiOnce(action,extra);})
   .catch(function(e){
@@ -714,6 +721,10 @@ function api(action,extra,retried){
         clearAuth();show("loginView");throw e;});
     }
     if(e&&e.message==="unauthorized"){clearAuth();show("loginView");}
+    if(roxServerBusy(e)&&roxRetrySafe(action)&&(retried||0)<4){
+      return new Promise(function(res){setTimeout(res,1500*((retried||0)+1));})
+        .then(function(){return api(action,extra,(retried||0)+1);});
+    }
     throw e;});
 }
 function pageUrl(){return location.origin+location.pathname;}
