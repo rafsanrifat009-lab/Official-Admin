@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROX Animation Panel</title>
+<style>
+  /* ROX Animation Panel — HD / 3D look (Shah, 2026-12-27).
+     Pure CSS/SVG, no external assets: glossy bevelled icon tiles,
+     rich gradients, checker backdrop so transparent animation edges
+     stay crisp and visible. Previews are never force-upscaled:
+     natural size up to a big cap, object-fit:contain, so an HD file
+     downscales sharply and a small file never turns blurry. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html,body{overflow-x:hidden}
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    color: #f6f1ff; min-height: 100vh;
+    background:
+      radial-gradient(560px 380px at 12% -60px, rgba(124,58,237,.55), transparent 65%),
+      radial-gradient(520px 360px at 105% 120px, rgba(219,39,119,.42), transparent 65%),
+      radial-gradient(640px 460px at 50% 115%, rgba(14,165,233,.28), transparent 65%),
+      linear-gradient(180deg, #1d0b40, #12072a 55%, #0d0521); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+
+  /* ===== Glossy 3D icon tile (layered gradient + bevel + gloss) ===== */
+  .icon3d { position: relative; display: inline-flex; flex: none;
+    align-items: center; justify-content: center;
+    width: 52px; height: 52px; border-radius: 16px; overflow: hidden;
+    background: linear-gradient(150deg, var(--c1), var(--c2) 72%);
+    border: 1px solid rgba(255,255,255,.55);
+    box-shadow:
+      inset 0 2px 3px rgba(255,255,255,.85),
+      inset 0 -8px 12px rgba(0,0,0,.30),
+      inset 3px 0 6px rgba(255,255,255,.28),
+      inset -3px 0 6px rgba(0,0,0,.18),
+      0 3px 0 var(--edge), 0 10px 18px rgba(0,0,0,.48); }
+  .icon3d::before { content: ""; position: absolute; left: 6%; right: 6%;
+    top: 4%; height: 46%; border-radius: 999px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,.75),
+      rgba(255,255,255,.06)); }
+  .icon3d::after { content: ""; position: absolute; left: 14%; right: 14%;
+    bottom: 5%; height: 18%; border-radius: 999px; pointer-events: none;
+    background: radial-gradient(50% 100% at 50% 50%,
+      rgba(255,255,255,.35), transparent 70%); }
+  .icon3d svg { position: relative; z-index: 1; width: 31px; height: 31px;
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,.40)); }
+  .icon3d.icon-xl { width: 68px; height: 68px; border-radius: 20px; }
+  .icon3d.icon-xl svg { width: 42px; height: 42px; }
+  .icon3d.icon-sm { width: 34px; height: 34px; border-radius: 11px;
+    vertical-align: -9px; margin-right: 8px; }
+  .icon3d.icon-sm svg { width: 20px; height: 20px; }
+  .i-logo  { --c1:#c084fc; --c2:#db2777; --edge:#701a45; }
+  .i-entry { --c1:#7dd3fc; --c2:#2563eb; --edge:#172f6b; }
+  .i-gift  { --c1:#fda4af; --c2:#e11d48; --edge:#6d0a24; }
+  .i-frame { --c1:#d8b4fe; --c2:#7c3aed; --edge:#3b1478; }
+  .i-vip   { --c1:#fde68a; --c2:#d97706; --edge:#6b3a04; }
+  .i-badge { --c1:#6ee7b7; --c2:#059669; --edge:#04402e; }
+  .i-lock  { --c1:#fcd34d; --c2:#ea580c; --edge:#6b2a04; }
+  .i-bolt  { --c1:#fde047; --c2:#f97316; --edge:#6b2a04; }
+  .i-owner { --c1:#fde68a; --c2:#b45309; --edge:#573002; }
+  .i-mgr   { --c1:#93c5fd; --c2:#4f46e5; --edge:#23205e; }
+
+  header.hero { position: relative; overflow: hidden; border-radius: 24px;
+    padding: 22px 20px; margin-bottom: 16px;
+    background:
+      radial-gradient(340px 200px at 88% -40px, rgba(255,224,138,.55), transparent 65%),
+      linear-gradient(135deg, #8b5cf6, #db2777 62%, #f59e0b);
+    border: 1px solid rgba(255,255,255,.5);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.65),
+      inset 0 -14px 24px rgba(0,0,0,.22), 0 16px 34px rgba(0,0,0,.5); }
+  header.hero::before { content: ""; position: absolute; left: -10%;
+    right: -10%; top: -55%; height: 75%; border-radius: 50%;
+    background: linear-gradient(180deg, rgba(255,255,255,.38),
+      rgba(255,255,255,0)); pointer-events: none; }
+  .hero-top { position: relative; display: flex; gap: 14px;
+    align-items: center; margin-bottom: 10px; }
+  header.hero h1 { font-size: 28px; letter-spacing: .2px; line-height: 1.12;
+    text-shadow: 0 2px 0 rgba(0,0,0,.28), 0 6px 16px rgba(0,0,0,.35); }
+  header.hero .kicker { color: #ffe9a8; font-weight: 800; font-size: 13px;
+    letter-spacing: 2.5px; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  header.hero p { position: relative; color: #fdf4ff; font-size: 14px;
+    line-height: 1.55; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  #roleLine { display: inline-block; margin-top: 10px; padding: 5px 12px;
+    border-radius: 999px; background: rgba(20,6,44,.42);
+    border: 1px solid rgba(255,255,255,.45); font-size: 13px; }
+  #roleLine:empty { display: none; }
+
+  .card { position: relative; border-radius: 20px; padding: 18px;
+    margin-bottom: 16px;
+    background: linear-gradient(165deg, #2c1760, #1d0f42 70%);
+    border: 1px solid #53379b;
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.35),
+      inset 0 -12px 22px rgba(0,0,0,.28), 0 14px 30px rgba(0,0,0,.45); }
+  .card h2 { font-size: 18px; margin-bottom: 10px; letter-spacing: .2px;
+    text-shadow: 0 2px 4px rgba(0,0,0,.45); }
+  .muted { color: #c9b8ec; font-size: 13px; line-height: 1.55; }
+
+  button, a.btn { position: relative; color: #fff; border: 1px solid
+      rgba(255,255,255,.45); border-radius: 14px; padding: 12px 16px;
+    font-size: 15px; font-weight: 800; cursor: pointer; letter-spacing: .2px;
+    text-decoration: none; display: inline-block; text-align: center;
+    background: linear-gradient(160deg, #ff7eb0, #f43f7f 55%, #db2777);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.75),
+      inset 0 -7px 12px rgba(0,0,0,.25), 0 3px 0 #7a103c,
+      0 10px 20px rgba(0,0,0,.42);
+    text-shadow: 0 1px 2px rgba(0,0,0,.35);
+    transition: transform .08s ease, filter .12s ease; }
+  button:hover, a.btn:hover { filter: brightness(1.07); }
+  button:active, a.btn:active { transform: translateY(2px);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.6),
+      inset 0 -5px 10px rgba(0,0,0,.25), 0 1px 0 #7a103c,
+      0 5px 12px rgba(0,0,0,.4); }
+  button.ghost, a.btn.ghost {
+    background: linear-gradient(160deg, #4c348a, #32205e 65%);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.5),
+      inset 0 -7px 12px rgba(0,0,0,.3), 0 3px 0 #180b38,
+      0 10px 20px rgba(0,0,0,.4); }
+  button.danger { background: linear-gradient(160deg, #f87171, #dc2626 55%, #991b1b);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.7),
+      inset 0 -7px 12px rgba(0,0,0,.28), 0 3px 0 #570d0d,
+      0 10px 20px rgba(0,0,0,.42); }
+  button:disabled { opacity: .5; cursor: default; transform: none; }
+  #createBtn { padding: 15px 16px; font-size: 17px; border-radius: 16px; }
+  button:focus-visible, a.btn:focus-visible, input:focus-visible,
+  select:focus-visible, summary:focus-visible {
+    outline: 3px solid #fbbf24; outline-offset: 2px; }
+
+  input, select { background: linear-gradient(180deg, #1a0c3c, #14082f);
+    color: #f6f1ff; border: 1px solid #5b3fa8; border-radius: 12px;
+    padding: 11px 12px; font-size: 15px; width: 100%;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.55),
+      inset 0 -1px 2px rgba(255,255,255,.18); }
+  input:focus, select:focus { border-color: #f472b6;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.55), 0 0 0 3px rgba(244,114,182,.3); }
+  input[type=file] { padding: 9px 10px; }
+  input[type=file]::file-selector-button { margin-right: 10px; border: 1px solid
+      rgba(255,255,255,.5); border-radius: 10px; padding: 8px 14px;
+    font-weight: 800; color: #fff; cursor: pointer;
+    background: linear-gradient(160deg, #a78bfa, #7c3aed 60%, #5b21b6);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.7),
+      inset 0 -5px 9px rgba(0,0,0,.28), 0 2px 0 #2e1065; }
+  label { display: block; font-size: 13px; font-weight: 700;
+    color: #d6c7f5; margin: 13px 0 5px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1 1 auto; }
+  .row .narrow { flex: 0 0 auto; }
+
+  /* ===== Option tabs: big glossy 3D icon over its label ===== */
+  .tabs { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 12px;
+    margin-bottom: 8px; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: 0 0 auto; min-width: 92px; padding: 12px 10px 10px;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    border-radius: 20px; font-size: 14px; color: #e4d9ff;
+    background: linear-gradient(165deg, #3a2470, #241245 72%);
+    border: 1px solid #53379b;
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.4),
+      inset 0 -10px 16px rgba(0,0,0,.3), 0 8px 18px rgba(0,0,0,.42); }
+  .tabs button .icon3d { opacity: .82; }
+  .tabs button.active { color: #fff; border-color: rgba(255,255,255,.75);
+    background: linear-gradient(160deg, #8b5cf6, #db2777 78%);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.7),
+      inset 0 -10px 16px rgba(0,0,0,.25), 0 3px 0 #701a45,
+      0 14px 26px rgba(219,39,119,.42); }
+  .tabs button.active .icon3d { opacity: 1; transform: translateY(-2px) scale(1.06); }
+  .tab-label { line-height: 1.15; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+
+  .toast { position: fixed; left: 16px; right: 16px; top: 16px; z-index: 50;
+    border-radius: 16px; padding: 14px 16px; font-size: 14px; font-weight: 700;
+    display: none; max-width: 640px; margin: 0 auto; color: #ecfdf5;
+    background: linear-gradient(160deg, #22c55e, #15803d 65%);
+    border: 1px solid rgba(255,255,255,.55);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.65),
+      0 14px 34px rgba(0,0,0,.55); }
+  .toast.err { background: linear-gradient(160deg, #ef4444, #991b1b 65%);
+    color: #fef2f2; }
+  .hidden { display: none !important; }
+
+  /* ===== HD preview: big, contain, never force-upscaled ===== */
+  .checker {
+    background-color: #241245;
+    background-image:
+      radial-gradient(240px 170px at 50% 42%, rgba(196,181,253,.30), transparent 70%),
+      conic-gradient(#3a2568 25%, #241245 0 50%, #3a2568 0 75%, #241245 0);
+    background-size: auto, 22px 22px; }
+  .preview-box { margin-top: 12px; border: 1px solid #6d4fc0;
+    border-radius: 18px; padding: 18px 14px; text-align: center;
+    box-shadow: inset 0 2px 10px rgba(0,0,0,.5),
+      inset 0 0 0 1px rgba(255,255,255,.08), 0 12px 26px rgba(0,0,0,.42); }
+  .preview-box img { display: block; margin: 0 auto; width: auto; height: auto;
+    max-width: min(340px, 100%); max-height: 340px; object-fit: contain;
+    image-rendering: auto; border-radius: 14px;
+    filter: drop-shadow(0 14px 22px rgba(0,0,0,.55)); }
+  .svga-tile { width: 190px; height: 190px; max-width: 80vw; margin: 0 auto;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 6px; border-radius: 22px; font-size: 58px;
+    color: #fff; border: 1px solid rgba(255,255,255,.55);
+    background: linear-gradient(150deg, #c084fc, #7c3aed 55%, #db2777);
+    box-shadow: inset 0 3px 4px rgba(255,255,255,.8),
+      inset 0 -16px 24px rgba(0,0,0,.3), 0 4px 0 #3b1478,
+      0 16px 30px rgba(0,0,0,.5);
+    text-shadow: 0 3px 6px rgba(0,0,0,.45); }
+  .svga-tile span { font-size: 16px; font-weight: 900; letter-spacing: 3px; }
+
+  /* ===== Item cards: larger HD thumbnails ===== */
+  .item { border: 1px solid #53379b; border-radius: 20px; padding: 18px 14px;
+    margin-top: 14px; text-align: center;
+    background: linear-gradient(165deg, #2a175c, #1a0c3e 72%);
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.35),
+      inset 0 -12px 22px rgba(0,0,0,.28), 0 12px 26px rgba(0,0,0,.44); }
+  .item .thumb-wrap { border: 1px solid #6d4fc0; border-radius: 16px;
+    padding: 14px 10px;
+    box-shadow: inset 0 2px 10px rgba(0,0,0,.5); }
+  .item img.thumb { display: block; margin: 0 auto; width: auto; height: auto;
+    max-width: min(200px, 100%); max-height: 200px; object-fit: contain;
+    image-rendering: auto; border-radius: 12px;
+    filter: drop-shadow(0 12px 18px rgba(0,0,0,.55)); }
+  .item .svga-tile { width: 150px; height: 150px; font-size: 46px;
+    border-radius: 18px; }
+  .item .svga-tile span { font-size: 13px; }
+  .item .iname { font-weight: 900; font-size: 17px; margin-top: 12px;
+    word-break: break-word; text-shadow: 0 2px 4px rgba(0,0,0,.5); }
+  .chip { display: inline-block; vertical-align: 2px; border-radius: 999px;
+    padding: 2px 10px; font-size: 12px; font-weight: 900; color: #fff;
+    background: linear-gradient(160deg, #c084fc, #7c3aed 65%);
+    border: 1px solid rgba(255,255,255,.55);
+    box-shadow: inset 0 1px 2px rgba(255,255,255,.8),
+      inset 0 -4px 7px rgba(0,0,0,.28), 0 3px 7px rgba(0,0,0,.4); }
+  .item details { margin-top: 12px; text-align: left; }
+  .item details summary { cursor: pointer; font-weight: 800; font-size: 15px;
+    padding: 6px 0; }
+  .change-label { display: block; width: 100%; margin-top: 12px; padding: 13px;
+    border-radius: 14px; color: #fff; font-weight: 800; cursor: pointer;
+    box-sizing: border-box; font-size: 15px; text-align: center;
+    background: linear-gradient(160deg, #818cf8, #4f46e5 55%, #3730a3);
+    border: 1px solid rgba(255,255,255,.5);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,.75),
+      inset 0 -7px 12px rgba(0,0,0,.26), 0 3px 0 #1e1b4b,
+      0 10px 20px rgba(0,0,0,.42);
+    text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .change-label:active { transform: translateY(2px); }
+  .toggle { display: flex; align-items: center; gap: 10px; text-align: left;
+    margin-top: 14px; font-size: 14px; color: #f6f1ff; cursor: pointer; }
+  .toggle input { width: 23px; height: 23px; flex: none; accent-color: #ff4d8d; }
+  .guide li { margin: 7px 0 7px 18px; font-size: 13px; color: #e0d2ff;
+    line-height: 1.55; }
+  .warn { color: #fde68a; font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) {
+    button, a.btn, .tabs button.active .icon3d { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-top"><span class="icon3d icon-xl i-logo"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#fff"/><path d="M6.5 5v14M17.5 5v14" stroke="#db2777" stroke-width="1.6"/><path d="M10.2 9.2v5.6L15 12z" fill="#7c3aed"/><circle cx="4.5" cy="8.2" r=".9" fill="#7c3aed"/><circle cx="4.5" cy="12" r=".9" fill="#7c3aed"/><circle cx="4.5" cy="15.8" r=".9" fill="#7c3aed"/><circle cx="19.5" cy="8.2" r=".9" fill="#7c3aed"/><circle cx="19.5" cy="12" r=".9" fill="#7c3aed"/><circle cx="19.5" cy="15.8" r=".9" fill="#7c3aed"/></svg></span>
+      <div><div class="kicker">ROX · HD</div>
+      <h1>Animation Panel</h1></div></div>
+    <p>Only animated items live here: animated Entry, Gift, Frame, VIP Frame
+       and Badge. The animation file is kept exactly as you upload it, so it
+       plays smoothly in the app — nothing gets stuck as a still picture.</p>
+    <p id="roleLine" style="margin-top:8px;font-weight:700"></p>
+  </header>
+
+  <!-- Shown when there is no usable panel login/unlock on this phone. -->
+  <section class="card hidden" id="loginCard">
+    <h2><span class="icon3d icon-sm i-lock"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5" fill="#fff"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="#fff" stroke-width="2.6"/><circle cx="12" cy="15.2" r="1.9" fill="#ea580c"/></svg></span>Log in first</h2>
+    <p class="muted" id="loginText">This page uses your existing panel login —
+      there is no separate password here. Open your panel, log in with Gmail
+      and unlock it with your panel password, then come back to this page.</p>
+    <div style="height:12px"></div>
+    <div class="row">
+      <a class="btn" href="index.html"><span class="icon3d icon-sm i-owner"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 18h18l-1.6-9L14 13l-2-7-2 7-5.4-4z" fill="#fff"/><rect x="3.6" y="18.8" width="16.8" height="2.2" rx="1" fill="#fde68a"/></svg></span>Owner Panel — log in</a>
+      <a class="btn ghost" href="manager.html"><span class="icon3d icon-sm i-mgr"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4.2" fill="#fff"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6z" fill="#fff"/><path d="m12 15.4-1.4 2 1.4 3.2 1.4-3.2z" fill="#4f46e5"/></svg></span>Manager Panel — log in</a>
+    </div>
+    <div style="height:10px"></div>
+    <button class="ghost" style="width:100%" onclick="init()">↻ I logged in — check again</button>
+  </section>
+
+  <div id="mainArea" class="hidden">
+    <div class="tabs" id="tabs">
+      <button data-tab="entry" onclick="setTab('entry')"><span class="icon3d  i-entry"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2c3 2.2 5 6 5 10l-5 4-5-4c0-4 2-7.8 5-10z" fill="#fff"/><circle cx="12" cy="9" r="2.3" fill="#2563eb"/><path d="M7.2 11.5 3.6 17l4.2-1.2M16.8 11.5 20.4 17l-4.2-1.2" fill="#bae6fd"/><path d="M10 17.6c.1 2 .9 3.2 2 4.4 1.1-1.2 1.9-2.4 2-4.4z" fill="#fbbf24"/></svg></span><span class="tab-label">Entry</span></button>
+      <button data-tab="gift" onclick="setTab('gift')"><span class="icon3d  i-gift"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="10" width="16" height="10.5" rx="2" fill="#fff"/><rect x="3" y="6" width="18" height="4.4" rx="1.6" fill="#fde68a"/><rect x="11" y="6" width="2" height="14.5" fill="#be123c"/><path d="M12 6c-3.4.2-5-1.2-4.6-2.8C7.8 1.4 11 2 12 6zm0 0c3.4.2 5-1.2 4.6-2.8C16.2 1.4 13 2 12 6z" fill="#fff"/></svg></span><span class="tab-label">Gift</span></button>
+      <button data-tab="frame" onclick="setTab('frame')"><span class="icon3d  i-frame"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="rgba(255,255,255,.22)" stroke="#fff" stroke-width="2.4"/><circle cx="9" cy="10" r="2" fill="#fde68a"/><path d="M4.5 18.5 10 12l3.4 3.6 2.4-2.4 3.7 5.3z" fill="#fff"/></svg></span><span class="tab-label">Frame</span></button>
+      <button data-tab="vip" onclick="setTab('vip')"><span class="icon3d  i-vip"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="7,3.5 17,3.5 21.5,9 12,20.5 2.5,9" fill="#fff"/><path d="M2.5 9h19M7 3.5 12 9l5-5.5M12 9v11.5" fill="none" stroke="#b45309" stroke-width="1.5"/></svg></span><span class="tab-label">VIP Frame</span></button>
+      <button data-tab="badge" onclick="setTab('badge')"><span class="icon3d  i-badge"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="8.5,3 11,3 10.4,10 7.2,10" fill="#fda4af"/><polygon points="13,3 15.5,3 16.8,10 13.6,10" fill="#fde68a"/><circle cx="12" cy="14.5" r="6.2" fill="#fff"/><circle cx="12" cy="14.5" r="4.6" fill="#fbbf24"/><path d="m12 11.6.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z" fill="#047857"/></svg></span><span class="tab-label">Badge</span></button>
+    </div>
+
+    <section class="card">
+      <h2 id="formTitle">Add animated Entry</h2>
+      <p class="muted">Animated files only: GIF, animated WebP, APNG or SVGA.
+        Still pictures (PNG/JPG) are not accepted here — add those in the
+        Owner/Manager Panel.</p>
+
+      <label>Animation file</label>
+      <input id="fileInput" type="file"
+        accept="image/gif,image/webp,image/png,.svga,.apng"
+        onchange="onFile(this)">
+      <div class="preview-box checker hidden" id="previewBox">
+        <img id="previewImg" alt="" class="hidden">
+        <div class="svga-tile hidden" id="previewSvga">🎞️<span>SVGA</span></div>
+        <p class="muted" id="previewInfo" style="margin-top:10px"></p>
+      </div>
+
+      <label>Name</label>
+      <input id="nameInput" maxlength="60" placeholder="e.g. Golden Dragon Entry">
+
+      <div id="badgeSectionWrap" class="hidden">
+        <label>Badge option</label>
+        <select id="badgeSection" onchange="syncBadgeSection()">
+          <option value="official">Official Badge Verify</option>
+          <option value="event" selected>Event</option>
+          <option value="vip">VIP</option>
+          <option value="various">Various</option>
+        </select>
+        <p class="muted hidden" id="officialNote" style="margin-top:6px">
+          Official Badge Verify — no Store option or price; it never shows in
+          the app Store and cannot be bought. Give it by ID from the panel.</p>
+      </div>
+
+      <div id="priceWrap">
+        <label id="priceLabel">Price (Diamond)</label>
+        <input id="priceInput" type="number" min="0" step="1" value="0">
+      </div>
+      <div id="daysWrap">
+        <label>Duration (days, empty/0 = permanent)</label>
+        <input id="daysInput" type="number" min="0" step="1" value="30">
+      </div>
+
+      <label>Category A / B</label>
+      <select id="abInput">
+        <option value="A">A — shows on top</option>
+        <option value="B" selected>B — shows after A</option>
+      </select>
+
+      <label class="toggle" id="storeWrap">
+        <input id="storeInput" type="checkbox" checked>
+        <span id="storeLabel">Show in app Store (users can buy it)</span>
+      </label>
+
+      <div style="height:14px"></div>
+      <button id="createBtn" style="width:100%" onclick="createItem()">Create</button>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <h2 id="listTitle" style="margin:0">Animated Entries</h2>
+        <button class="ghost narrow" onclick="loadAll()">Refresh</button>
+      </div>
+      <div id="itemList"><p class="muted" style="margin-top:12px">Loading…</p></div>
+    </section>
+
+    <section class="card guide">
+      <h2><span class="icon3d icon-sm i-bolt"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 2 4.5 13.5H11L9.6 22 19 10h-6.6z" fill="#fff"/></svg></span>Keep animation smooth</h2>
+      <ul>
+        <li>Recommended size: <b>Gift / Entry ≤ 2 MB</b>,
+            <b>Frame / VIP Frame / Badge ≤ 1 MB</b>.</li>
+        <li>Square picture with a transparent background looks best.</li>
+        <li>Your animation is kept exactly as uploaded and plays in the app —
+            it is never flattened into a still picture.</li>
+        <li class="warn">Very big files load slowly on weak network, so the
+            animation can start late for users. Smaller file = faster,
+            smoother animation for everyone.</li>
+      </ul>
+      <div style="height:10px"></div>
+      <div class="row">
+        <a class="btn ghost" href="index.html"><span class="icon3d icon-sm i-owner"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 18h18l-1.6-9L14 13l-2-7-2 7-5.4-4z" fill="#fff"/><rect x="3.6" y="18.8" width="16.8" height="2.2" rx="1" fill="#fde68a"/></svg></span>Owner Panel</a>
+        <a class="btn ghost" href="manager.html"><span class="icon3d icon-sm i-mgr"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4.2" fill="#fff"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6z" fill="#fff"/><path d="m12 15.4-1.4 2 1.4 3.2 1.4-3.2z" fill="#4f46e5"/></svg></span>Manager Panel</a>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ROX Animation Panel (Shah, 2026-12-27). Separate page for animated
+   Entry / Gift / Frame / VIP Frame / Badge only. Reuses the existing
+   Owner/Manager panel login (same origin localStorage) — no new
+   login or password. Animated files are read byte-for-byte, exactly
+   like roxReadItemFile in the panels, so the animation reaches the
+   app untouched and plays smoothly. */
+var SUPABASE_URL = "https://yvppquyisvqrztxvqxlc.supabase.co";
+var ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2cHBxdXlpc3Zxcnp0eHZxeGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNjA5MjEsImV4cCI6MjExMjkzNjkyMX0.NLIkATRxzjWVG3FAeeeJG8jYjRzm7TyPjUsPHJzBU34";
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+  });
+}
+function fmt(n) { return Number(n || 0).toLocaleString("en-US"); }
+var toastTimer = null;
+function toast(msg, isErr) {
+  var t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (isErr ? " err" : "");
+  t.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.style.display = "none"; }, 5000);
+}
+var ERR_EN = {
+  gift_name_taken: "A gift with this name already exists. Choose another name.",
+  badge_name_taken: "A badge with this name already exists. Choose another name.",
+  item_name_taken: "An item with this name already exists in this category. Choose another name.",
+  bad_name: "Enter a valid name (1-60 characters).",
+  bad_image: "That animation could not be read. Choose a GIF, animated WebP, APNG or SVGA file.",
+  image_too_large: "That file is too large. Choose a smaller animation.",
+  bad_content_type: "Choose a GIF, animated WebP, APNG or SVGA file.",
+  image_required: "Choose an animation file first.",
+  builtin_gift_protected: "Built-in gifts cannot be deleted.",
+  builtin_badge_protected: "Built-in badges cannot be deleted.",
+  builtin_item_protected: "Built-in items cannot be deleted.",
+  password_required: "Your panel is locked. Open the Owner or Manager Panel, unlock it, then come back.",
+  unauthorized: "Your login has expired. Log in again in the Owner or Manager Panel.",
+  forbidden: "This Gmail has no admin role.",
+  owner_only: "Only the owner can do this.",
+  not_owner: "Only the owner can do this."
+};
+function errText(e) {
+  var m = (e && e.message) || String(e || "");
+  return ERR_EN[m] || m;
+}
+
+/* ===== Reuse the panels' login (same origin, same keys) ===== */
+var AUTH_KEY = "rox_panel_auth";
+var token = null, refreshToken = null, tokenExpiresAt = 0, refreshPromise = null;
+function saveAuth(a, r, exp) {
+  if (a) token = a;
+  if (r) refreshToken = r;
+  if (exp) tokenExpiresAt = exp;
+  try { localStorage.setItem(AUTH_KEY, JSON.stringify({
+    access_token: token, refresh_token: refreshToken,
+    expires_at: tokenExpiresAt })); } catch (e) {}
+}
+function loadAuth() {
+  try {
+    var s = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    if (s) { token = s.access_token || null;
+      refreshToken = s.refresh_token || null;
+      tokenExpiresAt = s.expires_at || 0; }
+  } catch (e) {}
+}
+function clearAuth() {
+  token = null; refreshToken = null; tokenExpiresAt = 0;
+  try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+}
+function refreshSession() {
+  if (!refreshToken) return Promise.resolve(false);
+  if (refreshPromise) return refreshPromise;
+  var rt = refreshToken;
+  refreshPromise = fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+    method: "POST",
+    headers: { "apikey": ANON_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: rt })
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (r.ok && j.access_token) {
+        saveAuth(j.access_token, j.refresh_token,
+          Date.now() + ((j.expires_in || 3600) * 1000));
+        return true;
+      }
+      if (r.status === 400 || r.status === 401) clearAuth();
+      return false;
+    });
+  }).catch(function () { return false; })
+  .then(function (ok) { refreshPromise = null; return ok; });
+  return refreshPromise;
+}
+function ensureToken() {
+  if (token && tokenExpiresAt && tokenExpiresAt - Date.now() > 120000)
+    return Promise.resolve(true);
+  if (refreshToken) return refreshSession();
+  return Promise.resolve(!!token);
+}
+window.addEventListener("storage", function (e) {
+  if (e.key !== AUTH_KEY) return;
+  if (!e.newValue) { token = null; refreshToken = null; tokenExpiresAt = 0; return; }
+  try { var s = JSON.parse(e.newValue);
+    token = s.access_token || token;
+    refreshToken = s.refresh_token || refreshToken;
+    tokenExpiresAt = s.expires_at || tokenExpiresAt; } catch (err) {}
+});
+setInterval(function () { if (refreshToken) ensureToken(); }, 300000);
+loadAuth();
+
+/* Either panel's unlock works here: Owner unlock first, then Manager. */
+var unlockToken = null;
+function unlockCandidates() {
+  var out = [];
+  try {
+    var a = localStorage.getItem("rox_admin_unlock") ||
+            sessionStorage.getItem("rox_admin_unlock");
+    var m = localStorage.getItem("rox_manager_unlock") ||
+            sessionStorage.getItem("rox_manager_unlock");
+    if (a) out.push(a);
+    if (m && m !== a) out.push(m);
+  } catch (e) {}
+  return out;
+}
+function apiOnce(action, extra) {
+  var body = { action: action };
+  if (unlockToken) body.unlock_token = unlockToken;
+  if (extra) for (var k in extra) body[k] = extra[k];
+  return fetch(SUPABASE_URL + "/functions/v1/admin", {
+    method: "POST",
+    headers: {
+      "apikey": ANON_KEY,
+      "Authorization": "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok) {
+        var err = new Error(j.error || ("HTTP " + r.status));
+        err.status = r.status;
+        throw err;
+      }
+      return j;
+    });
+  });
+}
+function api(action, extra, retried) {
+  return ensureToken().then(function () {
+    return apiOnce(action, extra);
+  }).catch(function (e) {
+    if (e && e.message === "unauthorized" && !retried && refreshToken) {
+      return refreshSession().then(function (ok) {
+        if (ok) return api(action, extra, true);
+        throw e;
+      });
+    }
+    if (e && e.message === "password_required") showLogin(
+      "Your panel is locked. Open the Owner or Manager Panel, unlock it " +
+      "with your panel password, then come back to this page.");
+    throw e;
+  });
+}
+
+/* ===== Animated file check (same logic as the panels) ===== */
+function roxBytesText(bytes, start, len) {
+  var out = "";
+  for (var i = start; i < Math.min(bytes.length, start + len); i++) {
+    out += String.fromCharCode(bytes[i]);
+  }
+  return out;
+}
+function roxBytesContain(bytes, text) {
+  var n = text.length;
+  for (var i = 0; i + n <= bytes.length; i++) {
+    var hit = true;
+    for (var j = 0; j < n; j++) {
+      if (bytes[i + j] !== text.charCodeAt(j)) { hit = false; break; }
+    }
+    if (hit) return true;
+  }
+  return false;
+}
+function roxAnimatedKind(file, bytes) {
+  var name = (file.name || "").toLowerCase();
+  var head = roxBytesText(bytes, 0, 12);
+  if (name.slice(-5) === ".svga") {
+    return { content_type: "application/octet-stream", label: "SVGA animation" };
+  }
+  if (head.slice(0, 6) === "GIF87a" || head.slice(0, 6) === "GIF89a") {
+    return { content_type: "image/gif", label: "GIF animation" };
+  }
+  if (head.slice(0, 4) === "RIFF" && head.slice(8, 12) === "WEBP" &&
+      roxBytesContain(bytes, "ANIM")) {
+    return { content_type: "image/webp", label: "Animated WebP" };
+  }
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 &&
+      roxBytesContain(bytes, "acTL")) {
+    return { content_type: "image/png", label: "Animated PNG (APNG)" };
+  }
+  return null;
+}
+function roxBytesBase64(bytes) {
+  var out = "", chunk = 0x8000;
+  for (var i = 0; i < bytes.length; i += chunk) {
+    out += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(out);
+}
+var STILL_MSG = "This is a still picture — Animation Panel only takes " +
+  "animated files (GIF, animated WebP, APNG, SVGA). Add still pictures " +
+  "in the Owner/Manager Panel.";
+/* Reads an animated file byte-for-byte (never resized/flattened).
+   Rejects still pictures and oversize files. maxMb: 10, badge 5. */
+function readAnimatedFile(file, maxMb) {
+  if (!file) return Promise.reject(new Error("Choose an animation file first."));
+  if (file.size > maxMb * 1024 * 1024) {
+    return Promise.reject(new Error("That file is over " + maxMb +
+      " MB. Choose a smaller animation so it loads fast for users."));
+  }
+  return file.arrayBuffer().then(function (buf) {
+    var bytes = new Uint8Array(buf);
+    var anim = roxAnimatedKind(file, bytes);
+    if (!anim) throw new Error(STILL_MSG);
+    return { image_base64: roxBytesBase64(bytes),
+      content_type: anim.content_type, label: anim.label,
+      fileName: file.name, size: file.size };
+  });
+}
+function sizeText(n) {
+  if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(2) + " MB";
+  return fmt(Math.max(1, Math.round(n / 1024))) + " KB";
+}
+function isAnimatedUrl(url) {
+  if (!url || !/^https?:/.test(url)) return false;
+  var path = url.split("?")[0].toLowerCase();
+  return /\.(gif|webp|apng|svga)$/.test(path);
+}
+function thumbHtml(url) {
+  var path = String(url || "").split("?")[0].toLowerCase();
+  if (path.slice(-5) === ".svga") {
+    return '<div class="svga-tile">🎞️<span>SVGA</span></div>';
+  }
+  return '<div class="thumb-wrap checker"><img class="thumb" src="'
+    + esc(url) + '" alt="" loading="lazy" decoding="async"></div>';
+}
+
+/* ===== Tabs ===== */
+var TABS = {
+  entry: { label: "Entry", list: "Animated Entries", maxMb: 10, softMb: 2 },
+  gift:  { label: "Gift", list: "Animated Gifts", maxMb: 10, softMb: 2 },
+  frame: { label: "Frame", list: "Animated Frames", maxMb: 10, softMb: 1 },
+  vip:   { label: "VIP Frame", list: "Animated VIP Frames", maxMb: 10, softMb: 1 },
+  badge: { label: "Badge", list: "Animated Badges", maxMb: 5, softMb: 1 }
+};
+var curTab = "entry";
+var picked = {};        /* tab -> readAnimatedFile result */
+var formState = {};     /* tab -> saved form values */
+var catalogCache = null, badgeCache = null, rowsCache = {};
+
+function saveForm() {
+  formState[curTab] = {
+    name: $("nameInput").value, price: $("priceInput").value,
+    days: $("daysInput").value, ab: $("abInput").value,
+    store: $("storeInput").checked, section: $("badgeSection").value
+  };
+}
+function restoreForm() {
+  var s = formState[curTab] || {};
+  $("nameInput").value = s.name || "";
+  $("priceInput").value = s.price != null ? s.price : "0";
+  $("daysInput").value = s.days != null ? s.days : "30";
+  $("abInput").value = s.ab || "B";
+  $("storeInput").checked = s.store !== false;
+  $("badgeSection").value = s.section || "event";
+  $("fileInput").value = "";
+  showPreview();
+}
+function setTab(tab) {
+  saveForm();
+  curTab = tab;
+  document.querySelectorAll("#tabs button").forEach(function (b) {
+    b.classList.toggle("active", b.getAttribute("data-tab") === tab);
+  });
+  var t = TABS[tab];
+  $("formTitle").textContent = "Add animated " + t.label;
+  $("listTitle").textContent = t.list;
+  $("createBtn").textContent = "Create animated " + t.label;
+  $("daysWrap").classList.toggle("hidden", tab === "gift");
+  $("badgeSectionWrap").classList.toggle("hidden", tab !== "badge");
+  $("priceLabel").textContent = tab === "gift"
+    ? "Price (Diamond, must be more than 0)" : "Price (Diamond, 0 = free)";
+  $("storeLabel").textContent = tab === "gift"
+    ? "Show in app gift panel (users can send it)"
+    : "Show in app Store (users can buy it)";
+  restoreForm();
+  syncBadgeSection();
+  renderList();
+}
+function syncBadgeSection() {
+  var official = curTab === "badge" && $("badgeSection").value === "official";
+  $("officialNote").classList.toggle("hidden", !official);
+  $("priceWrap").classList.toggle("hidden", official);
+  $("daysWrap").classList.toggle("hidden", official || curTab === "gift");
+  $("storeWrap").classList.toggle("hidden", official);
+}
+
+/* ===== Pick + live preview ===== */
+var previewUrl = null;
+function showPreview() {
+  var p = picked[curTab];
+  $("previewBox").classList.toggle("hidden", !p);
+  if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+  if (!p) return;
+  var svga = p.content_type === "application/octet-stream";
+  $("previewImg").classList.toggle("hidden", svga);
+  $("previewSvga").classList.toggle("hidden", !svga);
+  if (!svga) {
+    /* Data URL preview: GIF / animated WebP / APNG animate right here. */
+    $("previewImg").src = "data:" + p.content_type + ";base64," + p.image_base64;
+  }
+  var soft = TABS[curTab].softMb;
+  $("previewInfo").innerHTML = esc(p.fileName) + " · " + esc(p.label) +
+    " · " + sizeText(p.size) + " · animation kept exactly as uploaded" +
+    (svga ? "<br>SVGA cannot preview in the browser — it plays in the app." : "") +
+    (p.size > soft * 1024 * 1024
+      ? '<br><span class="warn">⚠️ Bigger than the recommended ' + soft +
+        ' MB — it may load slowly on weak network.</span>' : "");
+}
+function onFile(input) {
+  var f = input.files && input.files[0];
+  if (!f) return;
+  readAnimatedFile(f, TABS[curTab].maxMb).then(function (r) {
+    picked[curTab] = r;
+    showPreview();
+    if (!$("nameInput").value.trim()) {
+      $("nameInput").value = f.name.replace(/\.[^.]+$/, "")
+        .replace(/[_-]+/g, " ").trim().slice(0, 60);
+    }
+  }).catch(function (e) {
+    delete picked[curTab];
+    input.value = "";
+    showPreview();
+    toast(errText(e), true);
+  });
+}
+
+/* ===== Create ===== */
+function createItem() {
+  var tab = curTab, t = TABS[tab];
+  var name = $("nameInput").value.trim();
+  if (!name) { toast("Enter a name first.", true); return; }
+  if (!picked[tab]) { toast("Choose an animated file first.", true); return; }
+  var price = parseInt($("priceInput").value, 10);
+  var days = parseInt($("daysInput").value, 10);
+  var img = { image_base64: picked[tab].image_base64,
+    content_type: picked[tab].content_type };
+  var call;
+  if (tab === "gift") {
+    if (!price || price <= 0) {
+      toast("Enter a Diamond price for the gift (more than 0).", true); return;
+    }
+    call = api("create_gift", Object.assign({ name: name, coin_price: price,
+      is_active: $("storeInput").checked, sort_group: $("abInput").value }, img));
+  } else if (tab === "badge") {
+    var section = $("badgeSection").value;
+    call = api("create_badge", Object.assign({ name: name,
+      badge_section: section, sort_group: $("abInput").value,
+      is_purchasable: section !== "official" && $("storeInput").checked,
+      coin_price: section === "official" || isNaN(price) || price < 0 ? 0 : price,
+      duration_days: section === "official" || isNaN(days) || days <= 0
+        ? null : days }, img));
+  } else {
+    call = api("create_catalog_item", Object.assign({
+      category: tab === "vip" ? "frame" : tab,
+      panel_section: tab === "vip" ? "vip_frame" : tab,
+      is_purchasable: $("storeInput").checked,
+      name: name, sort_group: $("abInput").value,
+      coin_price: isNaN(price) || price < 0 ? 0 : price,
+      duration_days: isNaN(days) || days <= 0 ? null : days }, img));
+  }
+  var btn = $("createBtn");
+  btn.disabled = true;
+  btn.textContent = "Creating… uploading animation…";
+  call.then(function () {
+    toast("✅ Animated " + t.label + " created. It is in the list below " +
+      "and plays in the app.");
+    delete picked[tab];
+    delete formState[tab];
+    restoreForm();
+    syncBadgeSection();
+    loadAll();
+  }).catch(function (e) {
+    toast(errText(e), true);
+  }).then(function () {
+    btn.disabled = false;
+    btn.textContent = "Create animated " + TABS[curTab].label;
+  });
+}
+
+/* ===== List (animated items only) ===== */
+function badgeSectionOf(b) {
+  if (b.panel_section) return String(b.panel_section).replace("_badge", "");
+  var n = String(b.name || "").toLowerCase();
+  if (n.indexOf("official") >= 0 || n === "super admin" || n === "cs admin")
+    return "official";
+  if (n.indexOf("vip") >= 0) return "vip";
+  if (n.indexOf("event") >= 0) return "event";
+  return "various";
+}
+function itemSectionOf(i) {
+  if (i.panel_section) return i.panel_section;
+  if (i.category === "entry") return "entry";
+  return /\b(s?vip)\b/i.test(i.name || "") ? "vip_frame" : "frame";
+}
+function rowsFor(tab) {
+  if (tab === "gift") {
+    return ((catalogCache && catalogCache.gifts) || [])
+      .filter(function (g) { return isAnimatedUrl(g.icon_url); });
+  }
+  if (tab === "badge") {
+    return (badgeCache || []).filter(function (b) {
+      return isAnimatedUrl(b.asset_url);
+    });
+  }
+  var want = tab === "vip" ? "vip_frame" : tab;
+  return ((catalogCache && catalogCache.store_items) || [])
+    .filter(function (i) {
+      return itemSectionOf(i) === want && isAnimatedUrl(i.asset_url);
+    });
+}
+function loadAll() {
+  $("itemList").innerHTML =
+    '<p class="muted" style="margin-top:12px">Loading…</p>';
+  Promise.all([
+    api("catalog"),
+    api("list_badges").catch(function () { return { badges: [] }; })
+  ]).then(function (r) {
+    catalogCache = r[0] || {};
+    badgeCache = (r[1] && r[1].badges) || [];
+    renderList();
+  }).catch(function (e) {
+    $("itemList").innerHTML = '<p class="muted" style="margin-top:12px">' +
+      esc(errText(e)) + "</p>";
+  });
+}
+function abOptions(val) {
+  return '<option value="A"' + (val === "A" ? " selected" : "") +
+    '>A — shows on top</option><option value="B"' +
+    (val !== "A" ? " selected" : "") + ">B — shows after A</option>";
+}
+function sectionOptions(val) {
+  return [["official", "Official Badge Verify"], ["event", "Event"],
+    ["vip", "VIP"], ["various", "Various"]].map(function (o) {
+      return '<option value="' + o[0] + '"' +
+        (val === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("");
+}
+function renderList() {
+  var tab = curTab, rows = rowsFor(tab);
+  rowsCache[tab] = rows;
+  var el = $("itemList");
+  if (!catalogCache && !badgeCache) return; /* still loading */
+  if (!rows.length) {
+    el.innerHTML = '<p class="muted" style="margin-top:12px">No animated ' +
+      TABS[tab].label + " yet. Add one above — it will appear here and " +
+      "play in the app.</p>";
+    return;
+  }
+  el.innerHTML = rows.map(function (b, idx) {
+    var url = tab === "gift" ? b.icon_url : b.asset_url;
+    var section = tab === "badge" ? badgeSectionOf(b) : null;
+    var official = section === "official";
+    var meta = (b.is_active === false ? "Inactive · " : "Active · ") +
+      (tab === "gift"
+        ? (b.is_active === false ? "Not shown in gift panel" : "Shown in gift panel")
+        : official ? "Official — give by ID only, not in Store"
+        : (b.is_purchasable ? "In Store" : "Not in Store")) +
+      (official ? "" : " · 💎 " + fmt(b.coin_price) + " Diamond") +
+      (tab === "gift" || official ? ""
+        : (b.duration_days ? " · " + b.duration_days + " days" : " · Permanent")) +
+      (tab === "badge" && !official ? " · " + section : "");
+    return '<div class="item">' + thumbHtml(url)
+      + '<div class="iname">' + esc(b.name)
+      + ' <span class="chip">' + esc(b.sort_group || "B") + "</span></div>"
+      + '<p class="muted" style="margin-top:4px">' + esc(meta) + "</p>"
+      + '<label class="change-label">🎞️ Change animation'
+      + '<input type="file" accept="image/gif,image/webp,image/png,.svga,.apng"'
+      + ' style="display:none" onchange="changeAnimation(' + idx + ',this)"></label>'
+      + '<button class="danger" style="width:100%;margin-top:8px"'
+      + ' onclick="deleteItem(' + idx + ')">Delete ' + esc(b.name) + "</button>"
+      + "<details><summary>Edit</summary>"
+      + "<label>Name</label>"
+      + '<input id="editName-' + idx + '" maxlength="60" value="' + esc(b.name) + '">'
+      + (tab === "badge"
+          ? "<label>Badge option</label>"
+            + '<select id="editSection-' + idx + '">' + sectionOptions(section)
+            + "</select>" : "")
+      + (official
+          ? '<p class="muted" style="margin-top:8px">Official Badge Verify — '
+            + "no Store option or price.</p>"
+          : "<label>Price (Diamond" + (tab === "gift" ? ", more than 0" : ", 0 = free")
+            + ')</label><input id="editPrice-' + idx
+            + '" type="number" min="0" step="1" value="' + (b.coin_price || 0) + '">'
+            + (tab === "gift" ? ""
+              : "<label>Duration (days, 0 = permanent)</label>"
+                + '<input id="editDays-' + idx
+                + '" type="number" min="0" step="1" value="'
+                + (b.duration_days || 0) + '">')
+            + '<label class="toggle"><input id="editStore-' + idx
+            + '" type="checkbox"'
+            + ((tab === "gift" ? b.is_active !== false : !!b.is_purchasable)
+                ? " checked" : "")
+            + "><span>" + (tab === "gift"
+                ? "Show in app gift panel (users can send it)"
+                : "Show in app Store (users can buy it)") + "</span></label>")
+      + "<label>Category A / B</label>"
+      + '<select id="editAB-' + idx + '">' + abOptions(b.sort_group || "B")
+      + "</select>"
+      + '<button style="width:100%;margin-top:12px" onclick="saveEdit(' + idx
+      + ')">Save edit</button>'
+      + '<button class="ghost" style="width:100%;margin-top:8px"'
+      + ' onclick="toggleActive(' + idx + ')">'
+      + (b.is_active === false ? "Activate" : "Deactivate") + "</button>"
+      + '<p class="muted" style="margin-top:8px">Change animation replaces '
+      + "this item in place — same item, holders keep it.</p>"
+      + "</details></div>";
+  }).join("");
+}
+function updateAction(tab) {
+  return tab === "gift" ? "update_gift"
+    : tab === "badge" ? "update_badge" : "update_catalog_item";
+}
+function changeAnimation(idx, input) {
+  var tab = curTab, b = (rowsCache[tab] || [])[idx];
+  var f = input.files && input.files[0];
+  if (!b || !f) return;
+  readAnimatedFile(f, TABS[tab].maxMb).then(function (r) {
+    toast("Uploading new animation…");
+    return api(updateAction(tab), { id: b.id,
+      image_base64: r.image_base64, content_type: r.content_type });
+  }).then(function () {
+    toast("✅ Animation changed. The new animation now plays in the app.");
+    loadAll();
+  }).catch(function (e) { toast(errText(e), true); })
+  .then(function () { input.value = ""; });
+}
+function deleteItem(idx) {
+  var tab = curTab, b = (rowsCache[tab] || [])[idx];
+  if (!b) return;
+  if (!confirm('Delete "' + b.name + '"? It will disappear from the panel ' +
+      "and the app. You can add it again any time.")) return;
+  var action = tab === "gift" ? "delete_gift"
+    : tab === "badge" ? "delete_badge" : "delete_catalog_item";
+  var body = tab === "badge" ? { id: b.id, name: b.name } : { id: b.id };
+  api(action, body).then(function (r) {
+    toast(r && r.deactivated
+      ? "Users own this — deactivated instead of deleted."
+      : "Deleted.");
+    loadAll();
+  }).catch(function (e) { toast(errText(e), true); });
+}
+function saveEdit(idx) {
+  var tab = curTab, b = (rowsCache[tab] || [])[idx];
+  if (!b) return;
+  var name = $("editName-" + idx).value.trim();
+  if (!name) { toast("Enter a name first.", true); return; }
+  var body = { id: b.id, name: name,
+    sort_group: $("editAB-" + idx).value };
+  if (tab === "badge") {
+    body.badge_section = $("editSection-" + idx).value;
+    if (body.badge_section === "official") {
+      body.is_purchasable = false;
+      body.coin_price = 0;
+      body.duration_days = null;
+    }
+  }
+  var storeEl = $("editStore-" + idx);
+  if (storeEl) {
+    var price = parseInt($("editPrice-" + idx).value, 10);
+    if (tab === "gift" && (!price || price <= 0)) {
+      toast("Enter a Diamond price for the gift (more than 0).", true); return;
+    }
+    body.coin_price = isNaN(price) || price < 0 ? 0 : price;
+    if (tab === "gift") body.is_active = storeEl.checked;
+    else body.is_purchasable = storeEl.checked;
+    var daysEl = $("editDays-" + idx);
+    if (daysEl) {
+      var days = parseInt(daysEl.value, 10);
+      body.duration_days = isNaN(days) || days <= 0 ? null : days;
+    }
+  }
+  api(updateAction(tab), body).then(function () {
+    toast("✅ Updated.");
+    loadAll();
+  }).catch(function (e) { toast(errText(e), true); });
+}
+function toggleActive(idx) {
+  var tab = curTab, b = (rowsCache[tab] || [])[idx];
+  if (!b) return;
+  api(updateAction(tab), { id: b.id, is_active: b.is_active === false })
+    .then(function () { toast("✅ Updated."); loadAll(); })
+    .catch(function (e) { toast(errText(e), true); });
+}
+
+/* ===== Start: reuse panel login + unlock ===== */
+function showLogin(text) {
+  if (text) $("loginText").textContent = text;
+  $("loginCard").classList.remove("hidden");
+  $("mainArea").classList.add("hidden");
+}
+function enterMain(me) {
+  var names = { super_admin: "Owner", admin: "Admin",
+    moderator: "Moderator", support: "Support", manager: "Manager" };
+  var roles = me.roles || [];
+  $("roleLine").textContent = (me.is_owner ? "👑 Owner"
+      : "🧑‍💼 " + (roles.map(function (r) { return names[r] || r; })
+          .join(", ") || "Panel user")) +
+    (me.name ? " · " + me.name : "") +
+    (me.special_id ? " · ID " + me.special_id
+      : (me.rox_id ? " · ID " + me.rox_id : ""));
+  $("loginCard").classList.add("hidden");
+  $("mainArea").classList.remove("hidden");
+  setTab(curTab);
+  loadAll();
+}
+function tryUnlock(candidates, i) {
+  unlockToken = candidates[i] || null;
+  return apiOnce("me").then(function (me) {
+    if (me.unlocked || me.manager_unlocked) { enterMain(me); return; }
+    /* This unlock did not unlock — try the other panel's unlock. */
+    if (i + 1 < candidates.length) return tryUnlock(candidates, i + 1);
+    unlockToken = null;
+    showLogin("You are logged in, but your panel is locked. Open the " +
+      (me.is_owner ? "Owner" : "Manager") +
+      " Panel, unlock it with your panel password, then come back here.");
+  }).catch(function (e) {
+    if (e.message === "password_required" && i + 1 < candidates.length) {
+      return tryUnlock(candidates, i + 1);
+    }
+    unlockToken = null;
+    if (e.message === "password_required") {
+      showLogin("Your panel is locked. Open the Owner or Manager Panel, " +
+        "unlock it with your panel password, then come back to this page.");
+    } else if (e.message === "forbidden") {
+      showLogin("This Gmail has no admin role, so the Animation Panel " +
+        "cannot open. Log in with the Owner or Manager Gmail in a panel first.");
+    } else if (e.message === "unauthorized") {
+      clearAuth();
+      showLogin("Your login has expired. Log in again in the Owner or " +
+        "Manager Panel, then come back to this page.");
+    } else {
+      showLogin("Could not check your login (" + errText(e) +
+        "). Check your network, or open your panel first, then come back.");
+    }
+  });
+}
+function init() {
+  loadAuth();
+  if (!token && !refreshToken) { showLogin(); return; }
+  ensureToken().then(function () {
+    if (!token) { showLogin(); return; }
+    return tryUnlock(unlockCandidates(), 0);
+  });
+}
+init();
+</script>
+</body>
+</html>
