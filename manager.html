@@ -599,7 +599,9 @@ var ERR={
  bad_content_type:"Use a JPG, PNG or WebP picture.",
  "Failed to fetch":"Network is weak — keep this page open and try again.",
  "HTTP 546":"Server was busy (HTTP 546) — keep this page open and tap Create again. Your file and details stay as they are.",
- upload_not_found:"The upload did not finish. Try again."
+ upload_not_found:"The upload did not finish. Try again.",
+ expiry_date_past:"That validity date has already passed. Choose a future date, or leave it empty for permanent.",
+ bad_expiry_date:"Choose a correct validity date, or leave it empty for permanent."
 };
 function errText(e){var m=(e&&e.message)||String(e||"");return ERR[m]||("Something went wrong: "+m);}
 

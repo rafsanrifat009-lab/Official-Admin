@@ -433,6 +433,8 @@ function toast(msg, isErr) {
   toastTimer = setTimeout(function () { t.style.display = "none"; }, 5000);
 }
 var ERR_EN = {
+  expiry_date_past: "That validity date has already passed. Choose a future date, or leave it empty for permanent.",
+  bad_expiry_date: "Choose a correct validity date, or leave it empty for permanent.",
   gift_name_taken: "A gift with this name already exists. Choose another name.",
   badge_name_taken: "A badge with this name already exists. Choose another name.",
   item_name_taken: "An item with this name already exists in this category. Choose another name.",
