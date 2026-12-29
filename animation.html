@@ -275,6 +275,19 @@
       <a class="btn" href="index.html"><span class="icon3d icon-sm i-owner"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 18h18l-1.6-9L14 13l-2-7-2 7-5.4-4z" fill="#fff"/><rect x="3.6" y="18.8" width="16.8" height="2.2" rx="1" fill="#fde68a"/></svg></span>Owner Panel — log in</a>
       <a class="btn ghost" href="manager.html"><span class="icon3d icon-sm i-mgr"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4.2" fill="#fff"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6z" fill="#fff"/><path d="m12 15.4-1.4 2 1.4 3.2 1.4-3.2z" fill="#4f46e5"/></svg></span>Manager Panel — log in</a>
     </div>
+    <div id="remBox" class="hidden">
+      <div style="text-align:center">
+        <img id="remAvatar" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:none;margin:0 auto">
+        <h3 id="remName" style="margin:8px 0 2px"></h3>
+        <p class="muted" id="remEmail" style="margin:0"></p>
+      </div>
+      <p class="muted" style="text-align:center">This phone is remembered. Enter the panel password — no Gmail needed.</p>
+      <input id="remPw" type="password" placeholder="Enter panel password" autocomplete="current-password" style="width:100%">
+      <div style="height:10px"></div>
+      <button type="button" id="remBtn" style="width:100%">Enter</button>
+      <p id="remMsg" class="muted" style="margin-top:10px;font-weight:700"></p>
+      <div style="height:10px"></div>
+    </div>
     <div style="height:10px"></div>
     <button class="ghost" style="width:100%" onclick="init()">↻ I logged in — check again</button>
   </section>
@@ -451,7 +464,10 @@ var ERR_EN = {
   builtin_gift_protected: "Built-in gifts cannot be deleted.",
   builtin_badge_protected: "Built-in badges cannot be deleted.",
   builtin_item_protected: "Built-in items cannot be deleted.",
-  password_required: "Your panel is locked. Open the Owner or Manager Panel, unlock it, then come back.",
+  password_required: "Your panel is locked. Enter the panel password, or open the Owner or Manager Panel and unlock it.",
+  wrong_password: "The password is wrong.",
+  password_locked: "Wrong password entered too many times. Try again after 15 minutes.",
+  remembered_expired: "This phone is no longer remembered. Log in with Gmail once in the Owner Panel, then only the password.",
   unauthorized: "Your login has expired. Log in again in the Owner or Manager Panel.",
   forbidden: "This Gmail has no admin role.",
   owner_only: "Only the owner can do this.",
@@ -530,13 +546,22 @@ window.addEventListener("storage", function (e) {
 setInterval(function () { if (refreshToken) ensureToken(); }, 300000);
 loadAuth();
 
+/* Remembered login (Shah 2026-12-29): same remembered phone as
+   the Owner Panel — password only, no Gmail. */
+var REMEMBER_KEY = "rox_panel_remembered";
+var remembered = null;
+try { remembered = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null"); } catch (e) {}
+function clearRemembered() {
+  remembered = null;
+  try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}
+}
 /* Either panel's unlock works here: Owner unlock first, then Manager. */
 var unlockToken = null;
 function unlockCandidates() {
   var out = [];
   try {
-    var a = localStorage.getItem("rox_admin_unlock") ||
-            sessionStorage.getItem("rox_admin_unlock");
+    var a = sessionStorage.getItem("rox_admin_unlock") ||
+            localStorage.getItem("rox_admin_unlock");
     var m = localStorage.getItem("rox_manager_unlock") ||
             sessionStorage.getItem("rox_manager_unlock");
     if (a) out.push(a);
@@ -546,13 +571,15 @@ function unlockCandidates() {
 }
 function apiOnce(action, extra) {
   var body = { action: action };
+  if (remembered && remembered.device_token)
+    body.device_token = remembered.device_token;
   if (unlockToken) body.unlock_token = unlockToken;
   if (extra) for (var k in extra) body[k] = extra[k];
   return fetch(SUPABASE_URL + "/functions/v1/admin", {
     method: "POST",
     headers: {
       "apikey": ANON_KEY,
-      "Authorization": "Bearer " + token,
+      "Authorization": "Bearer " + (token || ANON_KEY),
       "Content-Type": "application/json"
     },
     body: JSON.stringify(body)
@@ -622,7 +649,7 @@ function roxUploadDirect(kind, picked, category, onProgress) {
         var xhr = new XMLHttpRequest();
         xhr.open("PUT", r.upload_url, true);
         xhr.setRequestHeader("apikey", ANON_KEY);
-        xhr.setRequestHeader("Authorization", "Bearer " + token);
+        xhr.setRequestHeader("Authorization", "Bearer " + (token || ANON_KEY));
         xhr.setRequestHeader("Content-Type", picked.content_type);
         xhr.setRequestHeader("x-upsert", "false");
         xhr.timeout = 15 * 60 * 1000;
@@ -1343,8 +1370,50 @@ function removeDiamondLimit() {
 /* ===== Start: reuse panel login + unlock ===== */
 function showLogin(text) {
   if (text) $("loginText").textContent = text;
+  var box = $("remBox");
+  if (remembered && remembered.device_token) {
+    box.classList.remove("hidden");
+    $("remName").textContent = remembered.name || "Welcome back";
+    $("remEmail").textContent = remembered.email || "";
+    var av = $("remAvatar");
+    if (remembered.avatar_url) {
+      av.src = remembered.avatar_url; av.style.display = "block";
+    } else { av.style.display = "none"; }
+  } else {
+    box.classList.add("hidden");
+  }
   $("loginCard").classList.remove("hidden");
   $("mainArea").classList.add("hidden");
+}
+function rememberedEnter() {
+  var pw = $("remPw").value;
+  if (!pw) { $("remMsg").textContent = "Enter the password.";
+    $("remMsg").style.color = "#fca5a5"; return; }
+  $("remBtn").disabled = true; $("remBtn").textContent = "Checking…";
+  $("remMsg").textContent = "";
+  apiOnce("remembered_unlock", { password: pw }).then(function (r) {
+    $("remPw").value = "";
+    $("remBtn").disabled = false; $("remBtn").textContent = "Enter";
+    unlockToken = r.unlock_token;
+    try { sessionStorage.setItem("rox_admin_unlock", r.unlock_token); } catch (e) {}
+    if (r.identity && remembered) {
+      remembered.name = r.identity.name || remembered.name;
+      remembered.email = r.identity.email || remembered.email;
+      remembered.avatar_url = r.identity.avatar_url || remembered.avatar_url;
+      try { localStorage.setItem(REMEMBER_KEY, JSON.stringify(remembered)); } catch (e) {}
+    }
+    return apiOnce("me").then(function (me) { enterMain(me); });
+  }).catch(function (e) {
+    $("remBtn").disabled = false; $("remBtn").textContent = "Enter";
+    if (e.message === "remembered_expired" || e.message === "unauthorized") {
+      clearRemembered();
+      showLogin("This phone is no longer remembered. Log in with Gmail " +
+        "once in the Owner Panel, then only the password.");
+      return;
+    }
+    $("remMsg").textContent = errText(e);
+    $("remMsg").style.color = "#fca5a5";
+  });
 }
 function enterMain(me) {
   var names = { super_admin: "Owner", admin: "Admin",
@@ -1370,17 +1439,15 @@ function tryUnlock(candidates, i) {
     /* This unlock did not unlock — try the other panel's unlock. */
     if (i + 1 < candidates.length) return tryUnlock(candidates, i + 1);
     unlockToken = null;
-    showLogin("You are logged in, but your panel is locked. Open the " +
-      (me.is_owner ? "Owner" : "Manager") +
-      " Panel, unlock it with your panel password, then come back here.");
+    showLogin("You are logged in, but your panel is locked. " +
+      "Enter the panel password below.");
   }).catch(function (e) {
     if (e.message === "password_required" && i + 1 < candidates.length) {
       return tryUnlock(candidates, i + 1);
     }
     unlockToken = null;
     if (e.message === "password_required") {
-      showLogin("Your panel is locked. Open the Owner or Manager Panel, " +
-        "unlock it with your panel password, then come back to this page.");
+      showLogin("Your panel is locked. Enter the panel password below.");
     } else if (e.message === "forbidden") {
       showLogin("This Gmail has no admin role, so the Animation Panel " +
         "cannot open. Log in with the Owner or Manager Gmail in a panel first.");
@@ -1396,12 +1463,25 @@ function tryUnlock(candidates, i) {
 }
 function init() {
   loadAuth();
-  if (!token && !refreshToken) { showLogin(); return; }
+  var candidates = unlockCandidates();
+  if (!candidates.length && remembered && remembered.device_token) {
+    showLogin("Enter the panel password to go inside.");
+    return;
+  }
+  if (!token && !refreshToken && !remembered) { showLogin(); return; }
   ensureToken().then(function () {
-    if (!token) { showLogin(); return; }
+    if (!token && !remembered) { showLogin(); return; }
     return tryUnlock(unlockCandidates(), 0);
   });
 }
+document.addEventListener("DOMContentLoaded", function () {
+  var b = $("remBtn");
+  if (b) b.addEventListener("click", rememberedEnter);
+  var i = $("remPw");
+  if (i) i.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") rememberedEnter();
+  });
+});
 init();
 </script>
 </body>

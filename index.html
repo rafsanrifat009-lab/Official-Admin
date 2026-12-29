@@ -195,7 +195,7 @@
   <header class="hero">
     <div class="kicker">👑 ROX Official Admin</div>
     <h1>Owner Control</h1>
-    <p>Beans, resellers, Diamond, users and bans — all from the live server. To enter you need both Gmail and the Admin password set by the owner.</p>
+    <p>Beans, resellers, Diamond, users and bans — all from the live server. First time on a phone: Gmail + the Admin password set by the owner. After that, only the password — no Gmail again.</p>
   </header>
 
   <!-- Login -->
@@ -217,6 +217,22 @@
     </details>
   </section>
 
+  <!-- Password-only entry on a remembered phone (Shah 2026-12-29) -->
+  <section id="rememberedView" class="card hidden">
+    <div style="text-align:center">
+      <img id="remAvatar" alt="" style="width:84px;height:84px;border-radius:50%;object-fit:cover;display:none;margin:0 auto">
+      <h2 id="remName" style="margin:10px 0 2px"></h2>
+      <p class="muted" id="remEmail" style="margin:0"></p>
+    </div>
+    <p class="muted" style="text-align:center">This phone is remembered. Enter the panel password to go inside — no Gmail needed.</p>
+    <div style="height:12px"></div>
+    <div class="pw-wrap"><input id="remPw" type="password" placeholder="Enter panel password" autocomplete="current-password"><button type="button" class="pw-toggle" data-pw-toggle="remPw" aria-label="Show password" aria-pressed="false" onclick="togglePassword('remPw',this)">👁 Show</button></div>
+    <div style="height:12px"></div>
+    <button type="button" id="remBtn" style="width:100%">Enter</button><p id="remMsg" class="muted" style="margin-top:10px;font-weight:700"></p>
+    <div style="height:12px"></div>
+    <button class="ghost" style="width:100%" onclick="useDifferentGmail()">Use a different Gmail</button>
+  </section>
+
   <!-- Access denied -->
   <section id="deniedView" class="card hidden">
     <h2>⛔ Access Denied</h2>
@@ -228,7 +244,7 @@
   <!-- Password box (after Gmail) -->
   <section id="lockView" class="card hidden">
     <h2>🔐 Enter Admin Password</h2>
-    <p class="muted">Gmail login is done. Enter the Admin password set by the owner to go inside.</p>
+    <p class="muted">Gmail login is done. Enter the Admin password set by the owner to go inside. This phone will then be remembered — next time only the password, no Gmail.</p>
     <div style="height:12px"></div>
     <div class="pw-wrap"><input id="unlockPw" type="password" placeholder="Admin password" autocomplete="current-password"><button type="button" class="pw-toggle" data-pw-toggle="unlockPw" aria-label="Show password" aria-pressed="false" onclick="togglePassword('unlockPw',this)">👁 Show</button></div>
     <div style="height:12px"></div>
@@ -313,7 +329,7 @@
         <h2 style="margin:0">🔔 Login Approvals <span id="loginReqBadge"></span></h2>
         <button class="ghost narrow" onclick="loadLoginRequests()">Refresh</button>
       </div>
-      <p class="muted">Who wants to enter the Admin site. They can enter only if you approve; every login needs a new approval. The request will also go straight to your Gmail, and you can approve/reject from the button in the email. Only you can see this card.</p>
+      <p class="muted">Who wants to enter the Admin site. They can enter only if you approve. Approval is needed the first time on a phone; after that they enter with only the password you set. The request will also go straight to your Gmail, and you can approve/reject from the button in the email. Only you can see this card.</p>
       <div id="loginReqList"><p class="muted">Nobody is waiting.</p></div>
       <div style="height:12px"></div>
       <button class="ghost" style="width:100%" onclick="sendTestEmail()">✉️ Send a test email to my Gmail</button>
@@ -330,7 +346,7 @@
 
     <section class="card hidden" id="ownerPwCard" data-groups="login">
       <h2>🔐 Change Admin Password (owner only)</h2>
-      <p class="muted">Only you can see this card. Changing the password logs out everyone you shared with immediately. They cannot log in again until you give them the new password; even with the new password they will need your approval again. You yourself will stay logged in.</p>
+      <p class="muted">Only you can see this card. Changing the password logs out everyone you shared with immediately and forgets their phones. They must log in with Gmail + the new password once (with your approval), then only the password again. You yourself will stay logged in on this phone.</p>
       <div style="height:12px"></div>
       <div class="pw-wrap"><input id="chgPwCurrent" type="password" placeholder="Current password" autocomplete="current-password"><button type="button" class="pw-toggle" data-pw-toggle="chgPwCurrent" aria-label="Show password" aria-pressed="false" onclick="togglePassword('chgPwCurrent',this)">👁 Show</button></div>
       <div style="height:10px"></div>
@@ -991,6 +1007,7 @@ var ERR_EN = {
   password_locked: "Wrong password entered too many times. Try again after 15 minutes.",
   password_not_set: "The owner has not set a password yet.",
   approval_pending: "Please wait for the owner's approval.",
+  remembered_expired: "This phone is no longer remembered. Log in with Gmail once, then only the password.",
   request_expired: "The request has expired. Ask them to log in again.",
   request_not_found: "Request not found.",
   user_not_found: "User not found.",
@@ -1135,27 +1152,55 @@ window.addEventListener("storage", function (e) {
 setInterval(function () { if (refreshToken) ensureToken(); }, 300000);
 loadAuth();
 
+/* Remembered login (Shah 2026-12-29): after the first Gmail +
+   password login this phone is remembered for that person; later
+   entries need only the password. The unlock session itself lives
+   only in this tab (sessionStorage), so closing the panel asks
+   for the password again — never Gmail. */
+var REMEMBER_KEY = "rox_panel_remembered";
+var remembered = null;
+try { remembered = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null"); } catch (e) {}
+function storeRemembered(deviceToken, identity) {
+  if (!deviceToken) return;
+  remembered = {
+    device_token: deviceToken,
+    name: (identity && identity.name) || (remembered && remembered.name) || "",
+    email: (identity && identity.email) || (remembered && remembered.email) || "",
+    avatar_url: (identity && identity.avatar_url) ||
+      (remembered && remembered.avatar_url) || null
+  };
+  try { localStorage.setItem(REMEMBER_KEY, JSON.stringify(remembered)); } catch (e) {}
+}
+function clearRemembered() {
+  remembered = null;
+  try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}
+}
 var unlockToken = null;
-try { unlockToken = localStorage.getItem("rox_admin_unlock") || sessionStorage.getItem("rox_admin_unlock") || null; } catch (e) {}
+try {
+  unlockToken = sessionStorage.getItem("rox_admin_unlock") || null;
+  localStorage.removeItem("rox_admin_unlock");
+} catch (e) {}
 function apiOnce(action, extra) {
   var body = { action: action };
+  if (remembered && remembered.device_token)
+    body.device_token = remembered.device_token;
   if (unlockToken) body.unlock_token = unlockToken;
   if (extra) for (var k in extra) body[k] = extra[k];
   return fetch(SUPABASE_URL + "/functions/v1/admin", {
     method: "POST",
     headers: {
       "apikey": ANON_KEY,
-      "Authorization": "Bearer " + token,
+      "Authorization": "Bearer " + (token || ANON_KEY),
       "Content-Type": "application/json"
     },
     body: JSON.stringify(body)
   }).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (j) {
       if (!r.ok) {
-        if (j.error === "password_required") {
+        if (j.error === "password_required" && action !== "me") {
           unlockToken = null;
-          localStorage.removeItem("rox_admin_unlock");
-          show("lockView");
+          try { sessionStorage.removeItem("rox_admin_unlock"); } catch (e) {}
+          if (remembered) showRemembered(); else show("lockView");
         }
         var err = new Error(j.error || ("HTTP " + r.status));
         err.status = r.status;
@@ -1192,7 +1237,11 @@ function api(action, extra, retried) {
         clearAuth(); show("loginView"); throw e;
       });
     }
-    if (e && e.message === "unauthorized") { clearAuth(); show("loginView"); }
+    if (e && e.message === "unauthorized" &&
+        action !== "remembered_unlock") {
+      clearAuth();
+      if (remembered) showRemembered(); else show("loginView");
+    }
     if (roxServerBusy(e) && roxRetrySafe(action) && (retried || 0) < 4) {
       return new Promise(function (res) {
         setTimeout(res, 1500 * ((retried || 0) + 1));
@@ -1208,16 +1257,30 @@ function login() {
     encodeURIComponent(pageUrl());
   location.href = url;
 }
+function forgetDevice() {
+  if (remembered && remembered.device_token) {
+    apiOnce("remembered_forget", {}).catch(function () {});
+  }
+  clearRemembered();
+}
+function useDifferentGmail() {
+  forgetDevice();
+  revokeAuth(); clearAuth();
+  unlockToken = null;
+  try { sessionStorage.removeItem("rox_admin_unlock"); } catch (e) {}
+  show("loginView");
+}
 function logout() {
   if (typeof waitTimer !== "undefined" && waitTimer) { clearInterval(waitTimer); waitTimer = null; }
   if (typeof loginReqTimer !== "undefined" && loginReqTimer) { clearInterval(loginReqTimer); loginReqTimer = null; }
+  forgetDevice();
   revokeAuth(); clearAuth();
-  localStorage.removeItem("rox_admin_unlock");
+  try { sessionStorage.removeItem("rox_admin_unlock"); } catch (e) {}
   unlockToken = null; selected = null;
   show("loginView");
 }
 function show(id) {
-  ["loginView", "deniedView", "lockView", "setPwView", "waitView", "mainView"].forEach(function (v) {
+  ["loginView", "rememberedView", "deniedView", "lockView", "setPwView", "waitView", "mainView"].forEach(function (v) {
     $(v).classList.toggle("hidden", v !== id);
   });
 }
@@ -1275,7 +1338,7 @@ function loadShared() {
       return "<div style=\"border-top:1px solid #4a3670;padding:10px 0\">" +
         "<b>" + esc(u.name || "") + "</b> · ID " + esc(u.special_id || u.rox_id || "") +
         (roles ? " · " + esc(roles) : "") +
-        " · " + (q.scope === "manager" ? "🧑‍💼 Manager Panel" : "👑 Owner Panel") + "<br>" +
+        "<br>" +
         "<span class=\"muted\">" + state + "</span>" +
         "<div class=\"row\" style=\"margin-top:8px\">" +
         "<button class=\"ghost\" onclick=\"revokeShared('" + u.user_id + "')\">❌ Revoke</button>" +
@@ -1311,7 +1374,7 @@ function startWaiting(requestToken, emailStatus) {
     api("login_request_status", { request_token: requestToken }).then(function (r) {
       if (r.status === "approved" && r.unlock_token) {
         clearInterval(waitTimer); waitTimer = null;
-        afterPassword(r.unlock_token);
+        afterPassword(r.unlock_token, r.device_token, r.identity);
       } else if (r.status === "rejected") {
         clearInterval(waitTimer); waitTimer = null;
         $("waitText").textContent = "The owner did not approve, so you cannot enter.";
@@ -1345,10 +1408,25 @@ function enterMain() {
   loadUsers();
   loadCatalog();
 }
-function afterPassword(tokenValue) {
+function afterPassword(tokenValue, deviceToken, identity) {
   unlockToken = tokenValue;
-  localStorage.setItem("rox_admin_unlock", tokenValue);
-  enterMain();
+  try { sessionStorage.setItem("rox_admin_unlock", tokenValue); } catch (e) {}
+  storeRemembered(deviceToken, identity);
+  /* Refresh identity/roles, then enter (also fills the remembered
+     name/Gmail/avatar for the password-only screen). */
+  bootWithMe(true);
+}
+function showRemembered() {
+  if (!remembered) { show("loginView"); return; }
+  $("remName").textContent = remembered.name || "Welcome back";
+  $("remEmail").textContent = remembered.email || "";
+  var av = $("remAvatar");
+  if (remembered.avatar_url) {
+    av.src = remembered.avatar_url; av.style.display = "block";
+  } else { av.style.display = "none"; }
+  $("remMsg").textContent = "";
+  show("rememberedView");
+  setTimeout(function () { try { $("remPw").focus(); } catch (e) {} }, 50);
 }
 
 function togglePassword(id, btn) {
@@ -1369,7 +1447,7 @@ function wirePassword() {
     api("unlock_admin", { password: pw }).then(function (r) {
       $("unlockPw").value = "";
       if (r.pending && r.request_token) { startWaiting(r.request_token, r.email_status); return; }
-      afterPassword(r.unlock_token);
+      afterPassword(r.unlock_token, r.device_token, r.identity);
     }).catch(function (e) { toast(errText(e), true); });
   });
   $("unlockPw").addEventListener("keydown", function (e) {
@@ -1383,7 +1461,7 @@ function wirePassword() {
     api("set_admin_password", { new_password: a }).then(function (r) {
       $("setPwNew").value = ""; $("setPwConfirm").value = "";
       pwMsg("setPwMsg","Password set.", false);
-      afterPassword(r.unlock_token);
+      afterPassword(r.unlock_token, r.device_token, r.identity);
     }).catch(function (e) { $("setPwBtn").disabled=false; $("setPwBtn").textContent="Set Password"; pwMsg("setPwMsg",errText(e), true); });
   });
   $("chgPwBtn").addEventListener("click", function () {
@@ -1393,10 +1471,69 @@ function wirePassword() {
     api("set_admin_password", { new_password: a, current_password: cur }).then(function (r) {
       $("chgPwCurrent").value = ""; $("chgPwNew").value = ""; $("chgPwConfirm").value = "";
       unlockToken = r.unlock_token;
-      localStorage.setItem("rox_admin_unlock", r.unlock_token);
-      toast("Password changed. Everyone you shared with has been logged out; they cannot enter until you give them the new password.");
+      try { sessionStorage.setItem("rox_admin_unlock", r.unlock_token); } catch (e) {}
+      storeRemembered(r.device_token, r.identity);
+      toast("Password changed. Everyone you shared with has been logged out and their phones forgotten; they must log in with Gmail + the new password once.");
       loadShared(); loadLoginRequests();
     }).catch(function (e) { toast(errText(e), true); });
+  });
+  $("remBtn").addEventListener("click", function () {
+    var pw = $("remPw").value;
+    if (!pw) { $("remMsg").textContent = "Enter the password.";
+      $("remMsg").style.color = "#fca5a5"; return; }
+    $("remBtn").disabled = true; $("remBtn").textContent = "Checking…";
+    $("remMsg").textContent = "";
+    api("remembered_unlock", { password: pw }).then(function (r) {
+      $("remPw").value = "";
+      $("remBtn").disabled = false; $("remBtn").textContent = "Enter";
+      afterPassword(r.unlock_token, null, r.identity);
+    }).catch(function (e) {
+      $("remBtn").disabled = false; $("remBtn").textContent = "Enter";
+      if (e.message === "remembered_expired" ||
+          e.message === "unauthorized") {
+        clearRemembered(); clearAuth();
+        show("loginView");
+        toast(errText(new Error("remembered_expired")), true);
+        return;
+      }
+      $("remMsg").textContent = errText(e);
+      $("remMsg").style.color = "#fca5a5";
+    });
+  });
+  $("remPw").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") $("remBtn").click();
+  });
+}
+function bootWithMe(fromPassword) {
+  api("me").then(function (me) {
+    roles = me.roles || [];
+    isOwner = !!me.is_owner;
+    canOwner = !!me.can_owner || isOwner;
+    var names = { super_admin: "Owner", admin: "Admin", moderator: "Moderator", support: "Support", manager: "Manager" };
+    $("roleLine").textContent = (isOwner ? "👑 Owner" : "Your role: " +
+      roles.map(function (r) { return names[r] || r; }).join(", ")) +
+      (me.name ? " · " + me.name : "") +
+      (me.special_id ? " · ID " + me.special_id : (me.rox_id ? " · ID " + me.rox_id : "")) +
+      " · " + diamondLimitLine(me);
+    $("ownerPwCard").classList.toggle("hidden", !isOwner);
+    if (remembered && remembered.device_token) {
+      storeRemembered(remembered.device_token,
+        { name: me.name, email: me.email, avatar_url: me.avatar_url });
+    }
+    if (!me.password_set && isOwner) { show("setPwView"); return; }
+    if (me.password_set && !me.unlocked) {
+      if (remembered) showRemembered(); else show("lockView");
+      return;
+    }
+    enterMain();
+  }).catch(function (e) {
+    if (e.message === "forbidden") { show("deniedView"); }
+    else if (remembered && !fromPassword) { showRemembered(); }
+    else {
+      if (e.message === "unauthorized") clearAuth();
+      show("loginView");
+      toast(errText(e), true);
+    }
   });
 }
 function init() {
@@ -1406,6 +1543,9 @@ function init() {
   $("searchBox").addEventListener("keydown", function (e) {
     if (e.key === "Enter") loadUsers();
   });
+  var oauthReturn = !!(location.hash &&
+    (location.hash.indexOf("access_token=") >= 0 ||
+     location.hash.indexOf("error") >= 0));
   if (location.hash && (location.hash.indexOf("access_token=") >= 0 ||
       location.hash.indexOf("error") >= 0)) {
     var params = new URLSearchParams(location.hash.slice(1));
@@ -1422,29 +1562,13 @@ function init() {
     history.replaceState(null, "", pageUrl());
   }
   ensureToken().then(function () {
-  if (!token) { show("loginView"); return; }
-  api("me").then(function (me) {
-    roles = me.roles || [];
-    isOwner = !!me.is_owner;
-    canOwner = !!me.can_owner || isOwner;
-    var names = { super_admin: "Owner", admin: "Admin", moderator: "Moderator", support: "Support", manager: "Manager" };
-    $("roleLine").textContent = (isOwner ? "👑 Owner" : "Your role: " +
-      roles.map(function (r) { return names[r] || r; }).join(", ")) +
-      (me.name ? " · " + me.name : "") +
-      (me.special_id ? " · ID " + me.special_id : (me.rox_id ? " · ID " + me.rox_id : "")) +
-      " · " + diamondLimitLine(me);
-    $("ownerPwCard").classList.toggle("hidden", !isOwner);
-    if (!me.password_set && isOwner) { show("setPwView"); return; }
-    if (me.password_set && !me.unlocked) { show("lockView"); return; }
-    enterMain();
-  }).catch(function (e) {
-    if (e.message === "forbidden") { show("deniedView"); }
-    else {
-      if (e.message === "unauthorized") clearAuth();
-      show("loginView");
-      toast(errText(e), true);
-    }
-  });
+    /* Same-tab unlock still alive (e.g. back from Animation Panel):
+       go straight in. Otherwise a remembered phone asks only the
+       password; Gmail is only for the first time on a phone. */
+    if (unlockToken && (token || remembered)) { bootWithMe(false); return; }
+    if (remembered && !oauthReturn) { showRemembered(); return; }
+    if (!token) { show("loginView"); return; }
+    bootWithMe(false);
   });
 }
 
@@ -1907,7 +2031,7 @@ function roxUploadDirect(kind, picked, category, onProgress) {
         var xhr = new XMLHttpRequest();
         xhr.open("PUT", r.upload_url, true);
         xhr.setRequestHeader("apikey", ANON_KEY);
-        xhr.setRequestHeader("Authorization", "Bearer " + token);
+        xhr.setRequestHeader("Authorization", "Bearer " + (token || ANON_KEY));
         xhr.setRequestHeader("Content-Type", picked.content_type);
         xhr.setRequestHeader("x-upsert", "false");
         xhr.timeout = 15 * 60 * 1000;
@@ -3957,7 +4081,7 @@ function sendOfficialNotice() {
       var v = document.createElement("p");
       v.id = "panelVersionMark";
       v.className = "muted";
-      v.textContent = "Panel v38";
+      v.textContent = "Panel v50";
       dash.appendChild(v);
     }
   } catch (e) { /* older panel still works without the new sections */ }
