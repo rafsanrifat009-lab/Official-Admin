@@ -265,14 +265,6 @@
     <button type="button" id="setPwBtn" style="width:100%">Set Password</button><p id="setPwMsg" class="muted" style="margin-top:10px;font-weight:700"></p>
   </section>
 
-  <!-- Waiting for owner approval (for everyone except the owner) -->
-  <section id="waitView" class="card hidden">
-    <h2>⏳ Waiting for Owner Approval</h2>
-    <p class="muted" id="waitText">Gmail and password are correct. You can enter as soon as the owner approves. Keep this page open — once approved it will enter by itself. The request is valid for 10 minutes.</p>
-    <div style="height:12px"></div>
-    <button class="ghost" style="width:100%" onclick="logout()">Log out</button>
-  </section>
-
   <!-- Main screen -->
   <main id="mainView" class="hidden">
     <nav class="admin-nav" aria-label="Admin menu">
@@ -324,17 +316,6 @@
       </div>
     </div>
 
-    <section class="card hidden" id="loginReqCard" data-groups="login">
-      <div class="row">
-        <h2 style="margin:0">🔔 Login Approvals <span id="loginReqBadge"></span></h2>
-        <button class="ghost narrow" onclick="loadLoginRequests()">Refresh</button>
-      </div>
-      <p class="muted">Who wants to enter the Admin site. They can enter only if you approve. Approval is needed the first time on a phone; after that they enter with only the password you set. The request will also go straight to your Gmail, and you can approve/reject from the button in the email. Only you can see this card.</p>
-      <div id="loginReqList"><p class="muted">Nobody is waiting.</p></div>
-      <div style="height:12px"></div>
-      <button class="ghost" style="width:100%" onclick="sendTestEmail()">✉️ Send a test email to my Gmail</button>
-    </section>
-
     <section class="card hidden" id="sharedCard" data-groups="login">
       <div class="row">
         <h2 style="margin:0">👥 People You Shared With <span id="sharedBadge"></span></h2>
@@ -346,7 +327,7 @@
 
     <section class="card hidden" id="ownerPwCard" data-groups="login">
       <h2>🔐 Change Admin Password (owner only)</h2>
-      <p class="muted">Only you can see this card. Changing the password logs out everyone you shared with immediately and forgets their phones. They must log in with Gmail + the new password once (with your approval), then only the password again. You yourself will stay logged in on this phone.</p>
+      <p class="muted">Only you can see this card. Changing the password logs out everyone you shared with immediately and forgets their phones. They must log in with Gmail + the new password once, then only the password again. No approval is needed. You yourself will stay logged in on this phone.</p>
       <div style="height:12px"></div>
       <div class="pw-wrap"><input id="chgPwCurrent" type="password" placeholder="Current password" autocomplete="current-password"><button type="button" class="pw-toggle" data-pw-toggle="chgPwCurrent" aria-label="Show password" aria-pressed="false" onclick="togglePassword('chgPwCurrent',this)">👁 Show</button></div>
       <div style="height:10px"></div>
@@ -912,7 +893,7 @@ var SECTION_INFO = {
   rooms: ["🖼️ Rooms / Backgrounds", "Add room background images, set free/price, and turn them on/off from here."],
   games: ["🎮 Game Server", "Game totals, RTP, pause/resume and round history."],
   diamonds: ["🫘 Beans", "Beans exchange requests and the Admin Beans Vault."],
-  login: ["🔐 Login / Sharing", "Login approvals, people you shared with, and changing the owner password."],
+  login: ["🔐 Login / Sharing", "People you shared with, and changing the owner password. No login approval — Gmail + password enters directly."],
   notice: ["📢 Official Notice", "Send a notice to every user in the ROX Notice chat."],
   audit: ["📜 Audit log", "Record of all recent Admin actions."]
 };
@@ -1006,7 +987,6 @@ var ERR_EN = {
   password_too_short: "The password must be at least 8 characters.",
   password_locked: "Wrong password entered too many times. Try again after 15 minutes.",
   password_not_set: "The owner has not set a password yet.",
-  approval_pending: "Please wait for the owner's approval.",
   remembered_expired: "This phone is no longer remembered. Log in with Gmail once, then only the password.",
   request_expired: "The request has expired. Ask them to log in again.",
   request_not_found: "Request not found.",
@@ -1271,8 +1251,7 @@ function useDifferentGmail() {
   show("loginView");
 }
 function logout() {
-  if (typeof waitTimer !== "undefined" && waitTimer) { clearInterval(waitTimer); waitTimer = null; }
-  if (typeof loginReqTimer !== "undefined" && loginReqTimer) { clearInterval(loginReqTimer); loginReqTimer = null; }
+  if (typeof sharedTimer !== "undefined" && sharedTimer) { clearInterval(sharedTimer); sharedTimer = null; }
   forgetDevice();
   revokeAuth(); clearAuth();
   try { sessionStorage.removeItem("rox_admin_unlock"); } catch (e) {}
@@ -1280,45 +1259,11 @@ function logout() {
   show("loginView");
 }
 function show(id) {
-  ["loginView", "rememberedView", "deniedView", "lockView", "setPwView", "waitView", "mainView"].forEach(function (v) {
+  ["loginView", "rememberedView", "deniedView", "lockView", "setPwView", "mainView"].forEach(function (v) {
     $(v).classList.toggle("hidden", v !== id);
   });
 }
 
-var loginReqTimer = null;
-function loadLoginRequests() {
-  if (!isOwner) return;
-  api("list_login_requests").then(function (r) {
-    var reqs = (r.requests || []).filter(function(q){return q.scope!=="manager";});
-    $("loginReqBadge").textContent = reqs.length ? "(" + reqs.length + " waiting)" : "";
-    if (!reqs.length) {
-      $("loginReqList").innerHTML = "<p class=\"muted\">Nobody is waiting.</p>";
-      return;
-    }
-    var names = { super_admin: "Owner", admin: "Admin", moderator: "Moderator", support: "Support", manager: "Manager" };
-    $("loginReqList").innerHTML = reqs.map(function (q) {
-      var when = q.created_at ? new Date(q.created_at).toLocaleString() : "";
-      var roles = (q.roles || []).map(function (x) { return names[x] || x; }).join(", ");
-      return "<div style=\"border-top:1px solid #4a3670;padding:10px 0\">" +
-        "<b>" + esc(q.name || "") + "</b> · ID " + esc(q.special_id || q.rox_id || "") +
-        (roles ? " · " + esc(roles) : "") +
-        " · " + (q.scope === "manager" ? "🧑‍💼 Manager Panel" : "👑 Owner Panel") + "<br>" +
-        "<span class=\"muted\">" + esc(when) +
-        (q.ip ? " · IP " + esc(q.ip) : "") + "</span><br>" +
-        "<span class=\"muted\" style=\"font-size:12px\">" + esc(q.device || "") + "</span>" +
-        "<div class=\"row\" style=\"margin-top:8px\">" +
-        "<button onclick=\"decideLogin('" + q.id + "',true)\">✅ Approve</button>" +
-        "<button class=\"ghost\" onclick=\"decideLogin('" + q.id + "',false)\">❌ Reject</button>" +
-        "</div></div>";
-    }).join("");
-  }).catch(function () {});
-}
-function decideLogin(id, approve) {
-  api("decide_login_request", { request_id: id, approve: approve }).then(function () {
-    toast(approve ? "Approved." : "Rejected.");
-    loadLoginRequests();
-  }).catch(function (e) { toast(errText(e), true); loadLoginRequests(); });
-}
 function loadShared() {
   if (!isOwner) return;
   api("list_shared").then(function (r) {
@@ -1333,8 +1278,7 @@ function loadShared() {
     rows.forEach(function (u) { window._sharedById[u.user_id] = u.name || ""; });
     $("sharedList").innerHTML = rows.map(function (u) {
       var roles = (u.roles || []).map(function (x) { return names[x] || x; }).join(", ");
-      var state = u.logged_in ? "🟢 Logged in now"
-        : (u.waiting_approval ? "⏳ Waiting for approval" : "⚪ Not logged in");
+      var state = u.logged_in ? "🟢 Logged in now" : "⚪ Not logged in";
       return "<div style=\"border-top:1px solid #4a3670;padding:10px 0\">" +
         "<b>" + esc(u.name || "") + "</b> · ID " + esc(u.special_id || u.rox_id || "") +
         (roles ? " · " + esc(roles) : "") +
@@ -1351,54 +1295,18 @@ function revokeShared(userId) {
   if (!confirm("Revoke Admin sharing for " + name + "? They will be logged out immediately and cannot enter again until you share again.")) return;
   api("revoke_shared", { user_id: userId }).then(function () {
     toast("Sharing revoked. They have been logged out.");
-    loadShared(); loadLoginRequests();
+    loadShared();
   }).catch(function (e) { toast(errText(e), true); loadShared(); });
 }
-function sendTestEmail() {
-  api("send_test_email").then(function (r) {
-    if (r.email_status === "sent") toast("Test email sent, check your Gmail.");
-    else if (r.email_status === "not_configured") toast("Email is not set up yet (Resend key still missing).", true);
-    else toast("The email could not be sent, please try again.", true);
-  }).catch(function (e) { toast(errText(e), true); });
-}
-var waitTimer = null;
-function startWaiting(requestToken, emailStatus) {
-  show("waitView");
-  $("waitText").textContent = "Gmail and password are correct. " +
-    (emailStatus === "sent"
-      ? "An approval email has been sent to the owner's Gmail. "
-      : "The approval request has gone to the owner. ") +
-    "You can enter as soon as the owner approves. Keep this page open — once approved it will enter by itself. The request is valid for 10 minutes.";
-  if (waitTimer) clearInterval(waitTimer);
-  function poll() {
-    api("login_request_status", { request_token: requestToken }).then(function (r) {
-      if (r.status === "approved" && r.unlock_token) {
-        clearInterval(waitTimer); waitTimer = null;
-        afterPassword(r.unlock_token, r.device_token, r.identity);
-      } else if (r.status === "rejected") {
-        clearInterval(waitTimer); waitTimer = null;
-        $("waitText").textContent = "The owner did not approve, so you cannot enter.";
-      } else if (r.status === "expired" || r.status === "not_found" || r.status === "consumed") {
-        clearInterval(waitTimer); waitTimer = null;
-        $("waitText").textContent = "The request has expired. Log out and log in again.";
-      }
-    }).catch(function () {});
-  }
-  poll();
-  waitTimer = setInterval(poll, 4000);
-}
+var sharedTimer = null;
 function enterMain() {
   show("mainView");
   applySectionVisibility();
   if (isOwner) {
-    $("loginReqCard").classList.remove("hidden");
     $("sharedCard").classList.remove("hidden");
-    loadLoginRequests();
     loadShared();
-    if (loginReqTimer) clearInterval(loginReqTimer);
-    loginReqTimer = setInterval(function () {
-      loadLoginRequests(); loadShared();
-    }, 15000);
+    if (sharedTimer) clearInterval(sharedTimer);
+    sharedTimer = setInterval(loadShared, 15000);
   }
   loadStats();
   loadDiamond();
@@ -1446,7 +1354,6 @@ function wirePassword() {
     if (!pw) { toast("Enter the password.", true); return; }
     api("unlock_admin", { password: pw }).then(function (r) {
       $("unlockPw").value = "";
-      if (r.pending && r.request_token) { startWaiting(r.request_token, r.email_status); return; }
       afterPassword(r.unlock_token, r.device_token, r.identity);
     }).catch(function (e) { toast(errText(e), true); });
   });
@@ -1474,7 +1381,7 @@ function wirePassword() {
       try { sessionStorage.setItem("rox_admin_unlock", r.unlock_token); } catch (e) {}
       storeRemembered(r.device_token, r.identity);
       toast("Password changed. Everyone you shared with has been logged out and their phones forgotten; they must log in with Gmail + the new password once.");
-      loadShared(); loadLoginRequests();
+      loadShared();
     }).catch(function (e) { toast(errText(e), true); });
   });
   $("remBtn").addEventListener("click", function () {
@@ -4081,7 +3988,7 @@ function sendOfficialNotice() {
       var v = document.createElement("p");
       v.id = "panelVersionMark";
       v.className = "muted";
-      v.textContent = "Panel v50";
+      v.textContent = "Panel v51";
       dash.appendChild(v);
     }
   } catch (e) { /* older panel still works without the new sections */ }
