@@ -489,7 +489,9 @@
         <option value="lucky77pro">Lucky77Pro</option><option value="greedy_pro">GreedyPro</option>
         <option value="greedy_king">GreedyKing</option>
           <option value="jackpot_wheel">Jackpot Wheel</option>
-          <option value="delicious">Delicious</option></select>
+          <option value="delicious">Delicious</option>
+          <option value="greedy_christmas">Greedy Christmas</option>
+          <option value="greedy_blue">Greedy</option></select>
       <button class="ghost narrow" onclick="loadGameRounds()">View history</button></div>
       <div id="gameRounds"><p class="muted">Loading…</p></div>
     </section>
@@ -1145,7 +1147,7 @@ function deleteBg(idx){var b=bgRows[idx];if(!b)return;
   api("delete_room_background",{id:b.id})
     .then(function(r){toast("Background deleted from the panel.");loadRoomBackgrounds();})
     .catch(function(e){toast(errText(e),true);});}
-function gsName(g){return {teenpatti:"TeenPatti",lucky77pro:"Lucky77Pro",greedy_pro:"GreedyPro",greedy_king:"GreedyKing",jackpot_wheel:"Jackpot Wheel",delicious:"Delicious"}[g]||g;}
+function gsName(g){return {teenpatti:"TeenPatti",lucky77pro:"Lucky77Pro",greedy_pro:"GreedyPro",greedy_king:"GreedyKing",jackpot_wheel:"Jackpot Wheel",delicious:"Delicious",greedy_christmas:"Greedy Christmas",greedy_blue:"Greedy"}[g]||g;}
 function loadGames(silent){
   api("game_server_stats").then(function(r){
     var rec=r.reconciliation||{};
