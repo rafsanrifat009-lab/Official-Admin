@@ -1868,9 +1868,8 @@ function loadCatalog() {
 
 
 function badgeExpiry(prefix){var d=($(prefix+"BadgeExpiryDate")||{}).value||"";var days=($(prefix+"BadgeExpiryDays")||{}).value||"";
-  if(d)return{expires_at:new Date(d+"T23:59:59").toISOString()};
-  if(days)return{duration_days:Number(days)};
-  return{permanent:true};}
+  var out={};if(d)out.expires_at=d;if(days)out.duration_days=Number(days);
+  return (d||days)?out:{permanent:true};}
 function fmtBadgeDate(v){if(!v)return"Permanent";var d=new Date(v);return isNaN(d)?String(v):d.toISOString().slice(0,10);}
 function loadBadgeHolders(){var el=$("badgeHoldersList");if(!el)return;
   api("list_badge_holders").then(function(r){var rows=r.holders||[];
@@ -1878,7 +1877,7 @@ function loadBadgeHolders(){var el=$("badgeHoldersList");if(!el)return;
     el.innerHTML=rows.map(function(h){return '<div style="padding:8px 0;border-bottom:1px solid #ffffff22"><b>'+esc(h.name||"—")+'</b> · ID '+esc(h.rox_id)+' · '+esc(h.badge)
       +'<br><span class="muted">First obtained: '+esc(fmtBadgeDate(h.acquired_at))+' · Valid until: </span><b style="color:'+(h.expired?"#f87171":"#fde68a")+'">'+esc(fmtBadgeDate(h.expires_at))+(h.expired?" (expired)":"")+'</b></div>';}).join("");
   }).catch(function(e){el.innerHTML='<p class="muted">'+esc(errText(e))+"</p>";});}
-function badgeExpiryCustom(idx){var d=($("customBadgeExpiryDate-"+idx)||{}).value||"";var days=($("customBadgeExpiryDays-"+idx)||{}).value||"";if(d)return{expires_at:new Date(d+"T23:59:59").toISOString()};if(days)return{duration_days:Number(days)};return{permanent:true};}
+function badgeExpiryCustom(idx){var d=($("customBadgeExpiryDate-"+idx)||{}).value||"";var days=($("customBadgeExpiryDays-"+idx)||{}).value||"";var out={};if(d)out.expires_at=d;if(days)out.duration_days=Number(days);return (d||days)?out:{permanent:true};}
 function grantOfficialBadge() {
   var uid = $("officialBadgeUserId").value.trim();
   if (!uid) { toast("Enter a ROX ID / Special ID first.", true); return; }
@@ -2203,7 +2202,7 @@ function grantCustomBadge(idx) { var b = customBadgeRows[idx]; if (!b) return;
   var uid = $("customBadgeUserId-" + idx).value.trim();
   if (!uid) { toast("Enter a ROX ID / Special ID first.", true); return; }
   api("grant_badge", Object.assign({ rox_id: uid, badge: b.name }, badgeExpiryCustom(idx)))
-    .then(function (r) { toast(r && r.renewed ? "Badge validity updated — valid until " + fmtBadgeDate(r.expires_at) + "." : r && r.already ? "This badge is already on their ID; it will not be sent again." : b.name + " badge given."); loadCustomBadges(); })
+    .then(function (r) { toast(r && r.renewed ? "Badge validity updated — valid until " + fmtBadgeDate(r.expires_at) + "." : r && r.already ? "This badge is already on their ID; it will not be sent again." : b.name + " badge given — valid until " + fmtBadgeDate(r && r.expires_at) + "."); loadCustomBadges(); })
     .catch(function (e) { toast(errText(e), true); }); }
 function removeCustomBadge(idx) { var b = customBadgeRows[idx]; if (!b) return;
   var uid = $("customBadgeUserId-" + idx).value.trim();
@@ -3523,22 +3522,23 @@ function badgeCardHtml(b, idx, prefix) {
 function badgeRowsFor(prefix) {
   return prefix === "officialBadge" ? officialBadgeRows : badgeRowsAll;
 }
-function badgeExpiry(prefix, idx) {
+function badgeRowExpiry(prefix, idx) {
   var d = $(prefix + "ExpiryDate-" + idx), days = $(prefix + "ExpiryDays-" + idx);
-  if (d && d.value) return { expires_at: d.value };
-  if (days && days.value) return { duration_days: parseInt(days.value, 10) };
-  return { permanent: true };
+  var out = {};
+  if (d && d.value) out.expires_at = d.value;
+  if (days && days.value) out.duration_days = parseInt(days.value, 10);
+  return (out.expires_at || out.duration_days) ? out : { permanent: true };
 }
 function giveBadgeRow(prefix, idx) {
   var b = badgeRowsFor(prefix)[idx]; if (!b) return;
   var uid = $(prefix + "UserId-" + idx).value.trim();
   if (!uid) { toast("Enter a ROX ID / Special ID first.", true); return; }
   api("grant_badge", Object.assign({ rox_id: uid, badge: b.name },
-      badgeExpiry(prefix, idx)))
+      badgeRowExpiry(prefix, idx)))
     .then(function (r) {
-      toast(r && r.renewed ? "Badge validity updated."
+      toast(r && r.renewed ? "Badge validity updated — valid until " + fmtBadgeDate(r.expires_at) + "."
         : r && r.already ? "This badge is already on their ID; it will not be sent again."
-        : b.name + " badge given.");
+        : b.name + " badge given — valid until " + fmtBadgeDate(r && r.expires_at) + ".");
       loadCustomBadges();
     }).catch(function (e) { toast(errText(e), true); });
 }
@@ -3988,7 +3988,7 @@ function sendOfficialNotice() {
       var v = document.createElement("p");
       v.id = "panelVersionMark";
       v.className = "muted";
-      v.textContent = "Panel v51";
+      v.textContent = "Panel v52";
       dash.appendChild(v);
     }
   } catch (e) { /* older panel still works without the new sections */ }
