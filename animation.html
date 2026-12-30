@@ -321,6 +321,101 @@
         </div>
       </div>
     </section>
+<!-- Account Verify (Shah, 2026-12-30): give one of 6 verify designs
+     by ROX ID / Special ID; mark shows after name everywhere. -->
+<section class="card" id="accountVerifyCard">
+  <h2>✅ Account Verify</h2>
+  <p class="muted">Enter a ROX ID or Special ID, choose a design, then <b>Give verify</b>. The mark shows right after the name everywhere in the app. Give again with another design to change it.</p>
+  <label>ROX ID / Special ID</label>
+  <input id="avTargetId" placeholder="e.g. 101 or ROX777">
+  <label>Choose design</label>
+  <div id="avDesigns" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0"></div>
+  <div style="display:flex;gap:10px">
+    <button onclick="avGive(true)" style="flex:1">Give verify</button>
+    <button onclick="avGive(false)" style="flex:1;background:#7f1d1d">Remove verify</button>
+  </div>
+  <label style="margin-top:16px">Verified accounts</label>
+  <input id="avSearch" placeholder="Search name / ROX ID / Special ID" oninput="avLoad()">
+  <div id="avList" style="margin-top:10px"></div>
+</section>
+<script>
+var avDesign = 3;
+var AV_DESIGNS = [
+  {n:1, label:"1. Blue", bg:"linear-gradient(135deg,#25D366,#128C7E)", radius:"50%"},
+  {n:2, label:"2. Golden Royal", bg:"linear-gradient(135deg,#F6C453,#D97706)", radius:"38%"},
+  {n:3, label:"3. Purple-Pink", bg:"linear-gradient(135deg,#8B5CF6,#D946EF,#EC4899)", radius:"38%"},
+  {n:4, label:"4. Emerald Diamond", bg:"linear-gradient(135deg,#34D399,#059669)", radius:"38%"},
+  {n:5, label:"5. Red Crown", bg:"linear-gradient(135deg,#EF4444,#B91C1C)", radius:"38%"},
+  {n:6, label:"6. Crystal Blue", bg:"linear-gradient(135deg,#38BDF8,#2563EB)", radius:"22%"}
+];
+function avMark(d, size) {
+  var x = AV_DESIGNS[(d || 3) - 1] || AV_DESIGNS[2];
+  var rot = x.n === 6 ? "transform:rotate(45deg);" : "";
+  var tickRot = x.n === 6 ? "transform:rotate(-45deg);display:inline-block;" : "";
+  return '<span style="display:inline-flex;align-items:center;justify-content:center;width:' + size + 'px;height:' + size + 'px;border-radius:' + x.radius + ';background:' + x.bg + ';color:#fff;font-weight:900;font-size:' + Math.round(size * 0.62) + 'px;vertical-align:middle;' + rot + '"><span style="' + tickRot + '">✓</span></span>';
+}
+function avRenderDesigns() {
+  var el = document.getElementById("avDesigns");
+  if (!el) return;
+  el.innerHTML = AV_DESIGNS.map(function (x) {
+    var sel = x.n === avDesign;
+    return '<button type="button" onclick="avDesign=' + x.n + ';avRenderDesigns()" style="padding:12px 4px;border-radius:14px;background:' + (sel ? "rgba(217,70,239,.25)" : "rgba(255,255,255,.06)") + ';border:2px solid ' + (sel ? "#D946EF" : "rgba(255,255,255,.18)") + ';color:inherit">' + avMark(x.n, 34) + '<div style="margin-top:6px;font-size:12px;font-weight:700">' + x.label + '</div></button>';
+  }).join("");
+}
+function avRpc(name, body) {
+  return ensureToken().then(function () {
+    return fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+      method: "POST",
+      headers: {"apikey": ANON_KEY, "Authorization": "Bearer " + token, "Content-Type": "application/json"},
+      body: JSON.stringify(body)
+    });
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok) throw new Error(j.message || j.error || ("HTTP " + r.status));
+      return j;
+    });
+  });
+}
+function avGive(give) {
+  var id = document.getElementById("avTargetId").value.trim();
+  if (!id) { toast("Enter ROX ID / Special ID first.", true); return; }
+  avRpc("set_account_verify", {p_target: id, p_verified: give, p_design: avDesign})
+    .then(function (j) {
+      toast(give ? ("Verify design " + avDesign + " given to " + (j.display_name || id) + ".")
+                 : ("Verify removed from " + (j.display_name || id) + "."));
+      avLoad();
+    })
+    .catch(function (e) { toast(errText(e), true); });
+}
+function avRemove(id) {
+  document.getElementById("avTargetId").value = id;
+  avGive(false);
+}
+function avLoad() {
+  var el = document.getElementById("avList");
+  if (!el) return;
+  var q = (document.getElementById("avSearch") || {}).value || "";
+  avRpc("list_account_verified", {p_search: q.trim()})
+    .then(function (j) {
+      var rows = j.verified || [];
+      if (!rows.length) { el.innerHTML = '<p class="muted">No verified accounts yet.</p>'; return; }
+      el.innerHTML = rows.map(function (r) {
+        var idText = r.special_id ? ("ID: " + r.special_id) : ("ROX ID: " + r.rox_id);
+        var target = r.special_id || String(r.rox_id);
+        var av = r.avatar_url
+          ? '<img src="' + r.avatar_url + '" style="width:42px;height:42px;border-radius:50%;object-fit:cover">'
+          : '<span style="width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.12);display:inline-flex;align-items:center;justify-content:center">👤</span>';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)">' + av +
+          '<div style="flex:1;min-width:0"><div style="font-weight:800">' + (r.display_name || "ROX user") + ' ' + avMark(r.account_verify_design, 17) + '</div>' +
+          '<div class="muted" style="font-size:12px">' + idText + ' · Design ' + (r.account_verify_design || 3) + '</div></div>' +
+          '<button type="button" onclick="avRemove(\'' + target + '\')" style="background:#7f1d1d;padding:8px 12px">Remove</button></div>';
+      }).join("");
+    })
+    .catch(function (e) { el.innerHTML = '<p class="muted">' + errText(e) + '</p>'; });
+}
+avRenderDesigns();
+</script>
+
 
     <div class="tabs" id="tabs">
       <button data-tab="entry" onclick="setTab('entry')"><span class="icon3d  i-entry"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2c3 2.2 5 6 5 10l-5 4-5-4c0-4 2-7.8 5-10z" fill="#fff"/><circle cx="12" cy="9" r="2.3" fill="#2563eb"/><path d="M7.2 11.5 3.6 17l4.2-1.2M16.8 11.5 20.4 17l-4.2-1.2" fill="#bae6fd"/><path d="M10 17.6c.1 2 .9 3.2 2 4.4 1.1-1.2 1.9-2.4 2-4.4z" fill="#fbbf24"/></svg></span><span class="tab-label">Entry</span></button>
@@ -1428,7 +1523,7 @@ function enterMain(me) {
     " · " + diamondLimitLine(me);
   renderDiamondLimit(me);
   $("loginCard").classList.add("hidden");
-  $("mainArea").classList.remove("hidden");
+  $("mainArea").classList.remove("hidden"); if(window.avLoad)avLoad();
   setTab(curTab);
   loadAll();
 }
