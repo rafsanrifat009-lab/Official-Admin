@@ -124,7 +124,7 @@ $("audit").innerHTML=(s.audit||[]).slice(0,20).map(function(a){return '<div clas
 var sel=null,selWallet=null,selReseller=null,selBans=[];
 function fix(){$("content").innerHTML=
 card("🛠 Fix User — ইউজারের সমস্যা ঠিক করো","নাম বা ROX ID / Special ID দিয়ে খোঁজো, ইউজার সিলেক্ট করো। তারপর নিচের সব বাটন তার উপর কাজ করবে।",
-'<label>Name or ROX ID</label><input id="q" placeholder="e.g. 100001 or name"><button class="act" onclick="searchUsers(this)">🔍 Search</button><div id="userList"></div>')+
+'<label>Name, ROX ID or Special ID</label><input id="q" placeholder="e.g. 100, 01, 101, 100001 or name"><button class="act" onclick="searchUsers(this)">🔍 Search</button><div id="userList"></div>')+
 '<div id="fixBox"></div>';
 var q=$("q");q.addEventListener("keydown",function(e){if(e.key==="Enter")searchUsers()})}
 function searchUsers(btn){busy(btn);api("list_users",{query:$("q").value.trim()}).then(function(r){
