@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ROX System — No-Code Control</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#150a2e;color:#fff}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(90deg,#3b0a6d,#7c1d9e,#0e7490);padding:14px 16px;box-shadow:0 4px 20px #0008}
+h1{margin:0;font-size:26px;letter-spacing:.5px}h1 span{color:#fde047}.sub{opacity:.9;font-size:13px;margin-top:2px}
+nav{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;background:#1e0f42;position:sticky;top:76px;z-index:4}
+nav button{flex:0 0 auto;background:#312e81;color:#fff;border:1px solid #6366f1;border-radius:999px;padding:9px 14px;font-weight:700}
+nav button.on{background:#ec4899;border-color:#f9a8d4}
+main{max-width:980px;margin:0 auto;padding:14px}
+.card{background:#fff;color:#111827;border-radius:18px;padding:16px;margin:0 0 14px;box-shadow:0 8px 24px #0006}
+.card h2{margin:0 0 6px;font-size:20px}.muted{color:#4b5563;font-size:13px;line-height:1.45}
+label{display:block;font-weight:700;font-size:13px;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:2px solid #c7d2fe;border-radius:12px;font-size:16px;background:#fff;color:#111}
+button.act{background:linear-gradient(90deg,#7c3aed,#ec4899);color:#fff;border:0;border-radius:12px;padding:12px 16px;font-weight:800;margin:8px 6px 0 0;cursor:pointer}
+button.alt{background:#e0e7ff;color:#312e81}button.danger{background:#dc2626;color:#fff}button.good{background:#059669;color:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:640px){.row{grid-template-columns:1fr}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:linear-gradient(135deg,#4c1d95,#be185d);color:#fff;border-radius:16px;padding:14px}.stat b{font-size:26px;display:block}
+.item{display:flex;gap:12px;align-items:center;border:1px solid #e5e7eb;border-radius:14px;padding:10px;margin:8px 0;background:#f9fafb}
+.item img{width:56px;height:56px;object-fit:contain;border-radius:12px;background:#111827}
+.item .grow{flex:1;min-width:0}.name{font-weight:800;word-break:break-word}.small{font-size:12px;color:#4b5563;word-break:break-word}
+.pill{display:inline-block;background:#ede9fe;color:#5b21b6;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;margin:2px}
+.hidden{display:none!important}
+#toast{position:fixed;left:14px;right:14px;bottom:16px;z-index:20;background:#065f46;color:#fff;padding:14px;border-radius:14px;font-weight:700;display:none;box-shadow:0 10px 30px #0009}
+#toast.err{background:#b91c1c}
+.gridbtn{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.gridbtn button{padding:16px;border-radius:16px;border:0;background:#eef2ff;color:#312e81;font-weight:900;font-size:15px}
+pre{white-space:pre-wrap;word-break:break-word;background:#111827;color:#d1fae5;border-radius:12px;padding:12px;font-size:12px;max-height:320px;overflow:auto}
+a{color:#6d28d9;font-weight:800}
+</style></head><body>
+<header><h1>ROX <span>SYSTEM</span></h1><div class="sub">No-code control — coding ছাড়াই সব বসাও, ইউজারের সমস্যা নিজেই ঠিক করো · <span id="roleLine">Checking login…</span></div></header>
+
+<div id="loginView" class="hidden"><main><section class="card">
+<h2>🔐 Login</h2><p class="muted">First time: Gmail + panel password. Later on this phone: password only. Only Shah &amp; partner (owner roles) can enter — same safety as Owner Panel, separate page.</p>
+<button class="act" onclick="login()">Login with Gmail</button>
+<label>Panel password (remembered phone)</label><input id="pw" type="password" autocomplete="current-password">
+<button class="act good" onclick="unlock()">Unlock with password</button>
+<button class="act alt" onclick="forgetDevice()">Use different Gmail</button>
+</section></main></div>
+
+<div id="mainView" class="hidden">
+<nav id="tabs"></nav><main id="content"></main>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+var SUPABASE_URL="https://yvppquyisvqrztxvqxlc.supabase.co";
+var ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2cHBxdXlpc3Zxcnp0eHZxeGxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNjA5MjEsImV4cCI6MjExMjkzNjkyMX0.NLIkATRxzjWVG3FAeeeJG8jYjRzm7TyPjUsPHJzBU34";
+var token=null,refreshToken=null,tokenExpiresAt=0,unlockToken=null,remembered=null,me=null;
+try{var a=JSON.parse(localStorage.getItem("rox_panel_auth")||"null");if(a){token=a.access_token;refreshToken=a.refresh_token;tokenExpiresAt=a.expires_at||0}
+remembered=JSON.parse(localStorage.getItem("rox_panel_remembered")||"null");
+unlockToken=sessionStorage.getItem("rox_admin_unlock");}catch(e){}
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function fmt(n){return Number(n||0).toLocaleString("en-US")}
+var toastT;function toast(m,err){var t=$("toast");t.textContent=m;t.className=err?"err":"";t.style.display="block";clearTimeout(toastT);toastT=setTimeout(function(){t.style.display="none"},5200)}
+function saveAuth(t,r,exp){if(t)token=t;if(r)refreshToken=r;if(exp)tokenExpiresAt=exp;try{localStorage.setItem("rox_panel_auth",JSON.stringify({access_token:token,refresh_token:refreshToken,expires_at:tokenExpiresAt}))}catch(e){}}
+function refresh(){if(!refreshToken)return Promise.resolve(false);
+return fetch(SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:refreshToken})})
+.then(function(r){return r.json().then(function(j){if(r.ok&&j.access_token){saveAuth(j.access_token,j.refresh_token,Date.now()+(j.expires_in||3600)*1000);return true}return false})}).catch(function(){return false})}
+function ensure(){if(token&&tokenExpiresAt-Date.now()>120000)return Promise.resolve(true);if(refreshToken)return refresh();return Promise.resolve(!!token)}
+function apiOnce(action,extra){var body={action:action};
+if(remembered&&remembered.device_token)body.device_token=remembered.device_token;
+if(unlockToken)body.unlock_token=unlockToken;
+if(extra)for(var k in extra)body[k]=extra[k];
+return fetch(SUPABASE_URL+"/functions/v1/admin",{method:"POST",headers:{apikey:ANON_KEY,Authorization:"Bearer "+(token||ANON_KEY),"Content-Type":"application/json"},body:JSON.stringify(body)})
+.then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j})})}
+function api(action,extra){return ensure().then(function(){return apiOnce(action,extra)}).catch(function(e){
+if(e.message==="unauthorized"&&refreshToken)return refresh().then(function(ok){if(ok)return apiOnce(action,extra);throw e});throw e})}
+function rpc(name,args){return ensure().then(function(){return fetch(SUPABASE_URL+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:ANON_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(args)})})
+.then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.message||j.error||("HTTP "+r.status));return j})})}
+function login(){location.href=SUPABASE_URL+"/auth/v1/authorize?provider=google&redirect_to="+encodeURIComponent(location.origin+location.pathname)}
+function forgetDevice(){if(remembered)apiOnce("remembered_forget",{}).catch(function(){});remembered=null;try{localStorage.removeItem("rox_panel_remembered")}catch(e){}toast("Now tap Login with Gmail")}
+function afterUnlock(r){if(r&&r.unlock_token){unlockToken=r.unlock_token;try{sessionStorage.setItem("rox_admin_unlock",unlockToken)}catch(e){}}
+if(r&&r.device_token){remembered={device_token:r.device_token,name:(r.identity&&r.identity.name)||"",email:(r.identity&&r.identity.email)||""};try{localStorage.setItem("rox_panel_remembered",JSON.stringify(remembered))}catch(e){}}
+boot()}
+function unlock(){var pw=$("pw").value;if(!pw){toast("Password দাও",1);return}
+var act=remembered?"remembered_unlock":"unlock_admin";
+apiOnce(act,{password:pw}).then(afterUnlock).catch(function(e){toast("Unlock failed: "+e.message,1)})}
+function boot(){api("me").then(function(m){me=m;
+if(m.password_set&&!m.unlocked&&!unlockToken){showLogin();return}
+$("roleLine").textContent=(m.is_owner?"👑 Owner":(m.roles||[]).join(", "))+(m.name?" · "+m.name:"")+(m.rox_id?" · ID "+(m.special_id||m.rox_id):"");
+$("loginView").classList.add("hidden");$("mainView").classList.remove("hidden");renderTabs();showTab("home");
+}).catch(function(e){showLogin();if(e.message!=="unauthorized")toast(e.message,1)})}
+function showLogin(){$("loginView").classList.remove("hidden");$("mainView").classList.add("hidden");$("roleLine").textContent="Login needed"}
+if(location.hash.indexOf("access_token=")>=0){var p=new URLSearchParams(location.hash.slice(1));
+saveAuth(p.get("access_token"),p.get("refresh_token"),Number(p.get("expires_at")||0)*1000||Date.now()+3600000);
+history.replaceState(null,"",location.origin+location.pathname)}
+ensure().then(boot);
+
+/* ---------- tabs ---------- */
+var TABS=[["home","🏠 Home"],["fix","🛠 Fix User"],["items","🎁 Gifts & Items"],["badges","🏅 Badges & Verify"],
+["games","🎮 Games"],["money","💎 Money"],["rooms","🏠 Rooms & Notice"],["access","👑 Access & People"],
+["reports","🚩 Reports & Deleted"],["settings","⚙️ Settings"]];
+var cur="home";
+function renderTabs(){$("tabs").innerHTML=TABS.map(function(t){return '<button data-t="'+t[0]+'" onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>'}).join("")}
+function showTab(t){cur=t;var bs=document.querySelectorAll("#tabs button");for(var i=0;i<bs.length;i++)bs[i].classList.toggle("on",bs[i].dataset.t===t);
+window.scrollTo(0,0);({home:home,fix:fix,items:items,badges:badges,games:games,money:money,rooms:rooms,access:access,reports:reports,settings:settings}[t]||home)()}
+function card(title,hint,inner){return '<section class="card"><h2>'+title+'</h2><p class="muted">'+hint+'</p>'+inner+'</section>'}
+function busy(el){if(el){el.disabled=true;el.textContent="Working…"} }
+function done(msg){toast("✅ "+msg)}
+function fail(e){toast("❌ "+e.message,1)}
+function confirmDo(msg,fn){if(confirm(msg))fn()}
+
+/* ---------- HOME ---------- */
+function home(){$("content").innerHTML=
+card("🏠 ROX System — সব এক জায়গায়","এখান থেকে কোডিং ছাড়াই পুরা অ্যাপ চালাও। ইউজারের সমস্যা হলে <b>🛠 Fix User</b>-এ তার ID দাও, তারপর বাটন চাপো।",
+'<div class="stats" id="stats"><div class="stat"><b>…</b>Loading</div></div><div style="height:12px"></div>'+
+'<div class="gridbtn">'+TABS.slice(1).map(function(t){return '<button onclick="showTab(\''+t[0]+'\')">'+t[1]+'</button>'}).join("")+'</div>')+
+card("🔗 Other panels","আগের প্যানেলগুলাও আছে — দরকার হলে খোলো।",
+'<p><a href="index.html?v=65">Owner Panel</a> · <a href="animation.html?v=63">Animation Panel</a> · <a href="manager.html?v=52">Manager Panel</a></p>')+
+card("📜 Recent actions","শেষ কাজগুলা (audit)।",'<div id="audit">Loading…</div>');
+api("stats").then(function(s){
+$("stats").innerHTML=[["Users",s.users],["Live rooms",s.live_rooms],["Resellers",s.active_resellers],["Orders",s.orders]]
+.map(function(x){return '<div class="stat"><b>'+fmt(x[1])+'</b>'+x[0]+'</div>'}).join("");
+$("audit").innerHTML=(s.audit||[]).slice(0,20).map(function(a){return '<div class="item"><div class="grow"><div class="name">'+esc(a.action||"")+'</div><div class="small">'+esc(a.created_at||"")+' · '+esc(JSON.stringify(a.details||a.meta||{}))+'</div></div></div>'}).join("")||'<p class="muted">No actions yet.</p>';
+}).catch(fail)}
+
+/* ---------- FIX USER ---------- */
+var sel=null,selWallet=null,selReseller=null,selBans=[];
+function fix(){$("content").innerHTML=
+card("🛠 Fix User — ইউজারের সমস্যা ঠিক করো","নাম বা ROX ID / Special ID দিয়ে খোঁজো, ইউজার সিলেক্ট করো। তারপর নিচের সব বাটন তার উপর কাজ করবে।",
+'<label>Name or ROX ID</label><input id="q" placeholder="e.g. 100001 or name"><button class="act" onclick="searchUsers(this)">🔍 Search</button><div id="userList"></div>')+
+'<div id="fixBox"></div>';
+var q=$("q");q.addEventListener("keydown",function(e){if(e.key==="Enter")searchUsers()})}
+function searchUsers(btn){busy(btn);api("list_users",{query:$("q").value.trim()}).then(function(r){
+window._w={};(r.wallets||[]).forEach(function(w){window._w[w.user_id]=w});
+window._r={};(r.resellers||[]).forEach(function(x){window._r[x.user_id]=x});
+window._b={};(r.bans||[]).forEach(function(b){(window._b[b.user_id]=window._b[b.user_id]||[]).push(b)});
+window._u=r.users||[];
+$("userList").innerHTML=window._u.map(function(u,i){var w=window._w[u.id]||{};
+return '<div class="item">'+(u.avatar_url?'<img src="'+esc(u.avatar_url)+'">':'<img>')+
+'<div class="grow"><div class="name">'+esc(u.display_name||"")+'</div><div class="small">ID '+esc(u.special_id||u.rox_id)+' · Lv.'+esc(u.level||0)+' · VIP '+esc(u.vip_level||0)+' · 💎 '+fmt(w.coin_balance)+' · 🫘 '+fmt(w.diamond_balance)+'</div></div>'+
+'<button class="act" onclick="pickUser('+i+')">Select</button></div>'}).join("")||'<p class="muted">No user found.</p>';
+}).catch(fail).then(function(){if(btn){btn.disabled=false;btn.textContent="🔍 Search"}})}
+function pickUser(i){sel=window._u[i];selWallet=window._w[sel.id]||{};selReseller=window._r[sel.id];selBans=window._b[sel.id]||[];
+var id=sel.special_id||sel.rox_id;
+$("fixBox").innerHTML=
+card("👤 "+esc(sel.display_name||"")+" · ID "+esc(id),
+"💎 Diamond: <b>"+fmt(selWallet.coin_balance)+"</b> · 🫘 Beans: <b>"+fmt(selWallet.diamond_balance)+"</b> · Level "+esc(sel.level||0)+" · VIP "+esc(sel.vip_level||0)+
+(selReseller?" · Reseller: "+esc(selReseller.status):"")+(selBans.length?" · ⛔ Banned: "+selBans.map(function(b){return esc(b.scope)}).join(","):""),
+'<div class="row"><div><label>Diamond amount (+ give / − take)</label><input id="amt" type="number" placeholder="e.g. 10000 or -5000"></div>'+
+'<div><label>&nbsp;</label><button class="act good" onclick="giveDiamond(this)">💎 Give / Take Diamond</button></div></div>'+
+'<div class="row"><div><label>Special ID (খালি = সরাও)</label><input id="spId" value="'+esc(sel.special_id||"")+'"></div>'+
+'<div><label>Special ID colour</label><input id="spColor" value="'+esc(sel.special_id_color||"")+'" placeholder="#FF0000"></div></div>'+
+'<label>Nameplate</label><input id="plate" value="'+esc(sel.nameplate||"")+'">'+
+'<label><input type="checkbox" id="official" style="width:auto" '+(sel.is_official?"checked":"")+'> Official account</label>'+
+'<button class="act" onclick="saveProfile(this)">Save profile / Special ID</button>'+
+'<hr><label>Role</label><select id="role"><option>admin</option><option>moderator</option><option>support</option><option>manager</option><option>super_admin</option></select>'+
+'<button class="act" onclick="setRole(false,this)">Give role</button><button class="act danger" onclick="setRole(true,this)">Remove role</button>'+
+'<hr><label>Ban</label><div class="row"><select id="banScope"><option value="app">Whole app</option><option value="chat">Chat</option><option value="room">Room</option></select>'+
+'<input id="banDays" type="number" placeholder="Days (empty = permanent)"></div>'+
+'<input id="banReason" placeholder="Reason" style="margin-top:8px">'+
+'<button class="act danger" onclick="banUser(this)">⛔ Ban</button><button class="act good" onclick="unbanUser(this)">✅ Unban</button>'+
+'<hr><label>Reseller WhatsApp (+8801…)</label><input id="wa" value="'+esc(selReseller?selReseller.whatsapp_number||"":"")+'">'+
+'<button class="act" onclick="makeReseller(this)">Verify reseller</button>'+
+'<button class="act alt" onclick="resellerStatus(\'suspended\',this)">Suspend</button>'+
+'<button class="act alt" onclick="resellerStatus(\'active\',this)">Activate</button>'+
+'<label>Reseller Diamond (+ / −)</label><input id="rAmt" type="number">'+
+'<button class="act" onclick="resellerDiamond(this)">Give / Take reseller Diamond</button>'+
+'<hr><label>SVIP level / days</label><div class="row"><input id="svipLv" type="number" placeholder="Level"><input id="svipDays" type="number" placeholder="Days"></div>'+
+'<button class="act" onclick="giveSvip(this)">Give SVIP</button>'+
+'<button class="act alt" onclick="bigGroup(true,this)">👑 Big Group permission ON</button>'+
+'<button class="act alt" onclick="bigGroup(false,this)">Big Group OFF</button>'+
+'<hr><p class="muted">Frame / Entry / Badge / Gift দিতে <b>🎁 Gifts &amp; Items</b> আর <b>🏅 Badges</b> ট্যাবে এই ID ('+esc(id)+') বসাও।</p>');
+$("fixBox").scrollIntoView({behavior:"smooth"})}
+function needSel(){if(!sel){toast("আগে ইউজার সিলেক্ট করো",1);return true}return false}
+function giveDiamond(btn){if(needSel())return;var a=Number($("amt").value);if(!a){toast("Amount দাও",1);return}
+confirmDo((a>0?"Give ":"Take ")+fmt(Math.abs(a))+" Diamond — "+sel.display_name+"?",function(){busy(btn);
+api("grant_coins",{rox_id:sel.rox_id,amount:a,idempotency_key:"sys-"+Date.now()}).then(function(){done("Diamond done");searchUsers()}).catch(fail)})}
+function saveProfile(btn){if(needSel())return;busy(btn);
+api("set_profile_flags",{rox_id:sel.rox_id,special_id:$("spId").value.trim(),special_id_color:$("spColor").value.trim(),nameplate:$("plate").value.trim(),is_official:$("official").checked})
+.then(function(){done("Profile saved")}).catch(fail)}
+function setRole(remove,btn){if(needSel())return;confirmDo((remove?"Remove ":"Give ")+$("role").value+" — "+sel.display_name+"?",function(){busy(btn);
+api("set_role",{rox_id:sel.rox_id,role:$("role").value,remove:remove}).then(function(){done("Role done")}).catch(fail)})}
+function banUser(btn){if(needSel())return;confirmDo("Ban "+sel.display_name+"?",function(){busy(btn);
+api("ban",{rox_id:sel.rox_id,scope:$("banScope").value,days:$("banDays").value?Number($("banDays").value):null,reason:$("banReason").value})
+.then(function(){done("Banned");searchUsers()}).catch(fail)})}
+function unbanUser(btn){if(needSel())return;busy(btn);api("unban",{rox_id:sel.rox_id}).then(function(){done("Unbanned");searchUsers()}).catch(fail)}
+function makeReseller(btn){if(needSel())return;busy(btn);api("verify_reseller",{rox_id:sel.rox_id,whatsapp_number:$("wa").value.trim()}).then(function(){done("Reseller verified")}).catch(fail)}
+function resellerStatus(st,btn){if(needSel())return;busy(btn);api("set_reseller_status",{rox_id:sel.rox_id,status:st}).then(function(){done("Reseller "+st)}).catch(fail)}
+function resellerDiamond(btn){if(needSel())return;var a=Number($("rAmt").value);if(!a){toast("Amount দাও",1);return}busy(btn);
+api(a>0?"grant_reseller_coins":"revoke_reseller_coins",{rox_id:sel.rox_id,amount:Math.abs(a),idempotency_key:"sysr-"+Date.now()}).then(function(){done("Reseller Diamond done")}).catch(fail)}
+function giveSvip(btn){if(needSel())return;busy(btn);api("grant_svip",{rox_id:sel.rox_id,level:Number($("svipLv").value),days:Number($("svipDays").value)||30}).then(function(){done("SVIP given")}).catch(fail)}
+function bigGroup(on,btn){if(needSel())return;busy(btn);api("set_big_group_permission",{target:String(sel.special_id||sel.rox_id),permitted:on}).then(function(){done("Big Group "+(on?"ON":"OFF"))}).catch(fail)}
+
+/* ---------- ITEMS / GIFTS ---------- */
+var catalogCache=null;
+function loadCatalog(){return api("catalog").then(function(r){catalogCache=r;return r})}
+function items(){$("content").innerHTML=card("🎁 Gifts & Items","দাম বদলাও, Store অন/অফ করো, ID দিয়ে গিফট/ফ্রেম/এন্ট্রি দাও বা সরাও, ডিলিট করো। নতুন আইটেম বানাতে Animation Panel ব্যবহার করো (ছবি/ভিডিও আপলোড)।",
+'<label>Give to ROX ID</label><input id="giveId" placeholder="e.g. 100001"><label>Days (empty = 30)</label><input id="giveDays" type="number">'+
+'<label>Search</label><input id="itemQ" placeholder="gift / frame name" oninput="renderItems()"><div id="itemList">Loading…</div>');
+loadCatalog().then(renderItems).catch(fail)}
+function renderItems(){if(!catalogCache)return;var q=($("itemQ").value||"").toLowerCase();
+var gifts=(catalogCache.gifts||[]).filter(function(g){return g.name.toLowerCase().indexOf(q)>=0});
+var its=(catalogCache.store_items||[]).filter(function(g){return g.name.toLowerCase().indexOf(q)>=0});
+function giftRow(g){return '<div class="item">'+(g.image_url||g.asset_url?'<img src="'+esc(g.image_url||g.asset_url)+'">':'<img>')+
+'<div class="grow"><div class="name">🎁 '+esc(g.name)+'</div><div class="small">💎 '+fmt(g.coin_price)+' · receiver 🫘 '+fmt(Math.floor(g.coin_price*0.4))+(g.is_active===false?' · OFF':'')+'</div>'+
+'<input type="number" id="gp-'+g.id+'" value="'+esc(g.coin_price)+'" style="margin-top:6px"></div>'+
+'<div><button class="act good" onclick="giveGift(\''+g.id+'\',this)">Give</button><br>'+
+'<button class="act alt" onclick="saveGiftPrice(\''+g.id+'\',this)">Save price</button><br>'+
+'<button class="act alt" onclick="toggleGift(\''+g.id+'\','+(g.is_active===false)+',this)">'+(g.is_active===false?'Turn ON':'Turn OFF')+'</button><br>'+
+'<button class="act danger" onclick="delGift(\''+g.id+'\',\''+esc(g.name)+'\')">Delete</button></div></div>'}
+function itemRow(g){return '<div class="item">'+(g.asset_url||g.image_url?'<img src="'+esc(g.asset_url||g.image_url)+'">':'<img>')+
+'<div class="grow"><div class="name">'+esc(g.name)+'</div><div class="small">'+esc(g.category||g.panel_section||"")+' · 💎 '+fmt(g.coin_price)+(g.is_purchasable?' · Store ON':' · Store OFF')+(g.is_active===false?' · OFF':'')+'</div>'+
+'<input type="number" id="ip-'+g.id+'" value="'+esc(g.coin_price)+'" style="margin-top:6px"></div>'+
+'<div><button class="act good" onclick="giveItem(\''+g.id+'\',this)">Give</button><br>'+
+'<button class="act alt" onclick="removeItem(\''+g.id+'\',this)">Remove</button><br>'+
+'<button class="act alt" onclick="saveItemPrice(\''+g.id+'\',this)">Save price</button><br>'+
+'<button class="act alt" onclick="toggleStore(\''+g.id+'\','+(!g.is_purchasable)+',this)">Store '+(g.is_purchasable?'OFF':'ON')+'</button><br>'+
+'<button class="act danger" onclick="delItem(\''+g.id+'\',\''+esc(g.name)+'\')">Delete</button></div></div>'}
+$("itemList").innerHTML="<h3>Gifts ("+gifts.length+")</h3>"+gifts.map(giftRow).join("")+"<h3>Frames / Entries / VIP / Items ("+its.length+")</h3>"+its.map(itemRow).join("")}
+function giveIdVal(){var v=$("giveId").value.trim();if(!v)toast("Give to ROX ID দাও",1);return v}
+function giveGift(id,btn){var uid=giveIdVal();if(!uid)return;busy(btn);api("grant_gift",{rox_id:uid,gift_id:id}).then(function(){done("Gift sent")}).catch(fail)}
+function giveItem(id,btn){var uid=giveIdVal();if(!uid)return;busy(btn);var d=Number($("giveDays").value);
+api("grant_item",{rox_id:uid,item_id:id,duration_days:d>0?d:30}).then(function(){done("Item given")}).catch(fail)}
+function removeItem(id,btn){var uid=giveIdVal();if(!uid)return;busy(btn);api("remove_item",{rox_id:uid,item_id:id}).then(function(){done("Item removed")}).catch(fail)}
+function saveGiftPrice(id,btn){busy(btn);api("update_gift",{id:id,coin_price:Number($("gp-"+id).value)}).then(function(){done("Price saved");loadCatalog().then(renderItems)}).catch(fail)}
+function toggleGift(id,on,btn){busy(btn);api("update_gift",{id:id,is_active:on}).then(function(){done("Gift "+(on?"ON":"OFF"));loadCatalog().then(renderItems)}).catch(fail)}
+function delGift(id,name){confirmDo("Delete gift "+name+"? Holders keep history, Deleted tab থেকে ফেরত আনা যাবে।",function(){
+api("delete_gift",{id:id}).then(function(){done("Deleted");loadCatalog().then(renderItems)}).catch(fail)})}
+function saveItemPrice(id,btn){busy(btn);api("update_catalog_item",{id:id,coin_price:Number($("ip-"+id).value)}).then(function(){done("Price saved");loadCatalog().then(renderItems)}).catch(fail)}
+function toggleStore(id,on,btn){busy(btn);api("update_catalog_item",{id:id,is_purchasable:on}).then(function(){done("Store "+(on?"ON":"OFF"));loadCatalog().then(renderItems)}).catch(fail)}
+function delItem(id,name){confirmDo("Delete "+name+"?",function(){api("delete_catalog_item",{id:id}).then(function(){done("Deleted");loadCatalog().then(renderItems)}).catch(fail)})}
+
+/* ---------- BADGES & VERIFY ---------- */
+function badges(){$("content").innerHTML=
+card("✔ Account Verify","ID দাও, ডিজাইন বেছে Give চাপো। নামের পাশে মার্ক আসবে।",
+'<label>ROX / Special ID</label><input id="vId"><label>Design 1–6</label><select id="vDesign"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select>'+
+'<button class="act good" onclick="setVerify(true,this)">✔ Give verify</button><button class="act danger" onclick="setVerify(false,this)">Remove verify</button><div id="vList"></div>')+
+card("🏅 Badges","ID দিয়ে ব্যাজ দাও / সরাও।",'<label>Give to ROX ID</label><input id="bId"><div id="badgeList">Loading…</div>');
+api("list_account_verified",{}).then(function(r){$("vList").innerHTML="<h3>Verified ("+(r.verified||[]).length+")</h3>"+
+(r.verified||[]).map(function(v){return '<div class="item"><div class="grow"><div class="name">'+esc(v.display_name||v.name||"")+'</div><div class="small">ID '+esc(v.special_id||v.rox_id||"")+' · design '+esc(v.verify_design||v.design||"")+'</div></div></div>'}).join("")}).catch(function(){});
+api("list_badges",{}).then(function(r){var rows=r.badges||r.items||[];
+$("badgeList").innerHTML=rows.map(function(b){return '<div class="item">'+(b.asset_url||b.image_url?'<img src="'+esc(b.asset_url||b.image_url)+'">':'<img>')+
+'<div class="grow"><div class="name">'+esc(b.name)+'</div><div class="small">'+esc(b.panel_section||b.category||"")+'</div></div>'+
+'<div><button class="act good" onclick="badgeGive(\''+esc(b.name)+'\',true,this)">Give</button><br>'+
+'<button class="act alt" onclick="badgeGive(\''+esc(b.name)+'\',false,this)">Remove</button></div></div>'}).join("")||'<p class="muted">No badges.</p>'}).catch(fail)}
+function setVerify(on,btn){var id=$("vId").value.trim();if(!id){toast("ID দাও",1);return}busy(btn);
+api("set_account_verify",{target:id,design:Number($("vDesign").value),verified:on}).then(function(){done(on?"Verify given":"Verify removed");badges()}).catch(fail)}
+function badgeGive(name,give,btn){var id=$("bId").value.trim();if(!id){toast("ID দাও",1);return}busy(btn);
+api(give?"grant_badge":"remove_badge",{rox_id:id,badge:name}).then(function(){done(give?"Badge given":"Badge removed")}).catch(fail)}
+
+/* ---------- GAMES ---------- */
+function games(){$("content").innerHTML=card("🎮 Game Server","Pause / resume, RTP weights বদলাও। সার্ভারই রাউন্ড ঠিক করে।",'<div id="gameList">Loading…</div>');
+api("game_server_stats",{}).then(function(r){var rows=r.games||r.stats||[];
+if(!Array.isArray(rows))rows=Object.keys(r).filter(function(k){return typeof r[k]==="object"}).map(function(k){var o=r[k];o.game=k;return o});
+$("gameList").innerHTML=rows.map(function(g){var name=g.game||g.name||g.id;
+return '<div class="item"><div class="grow"><div class="name">🎮 '+esc(name)+'</div><div class="small">'+esc(JSON.stringify(g))+'</div>'+
+'<label>Weights (comma numbers)</label><input id="gw-'+esc(name)+'" value="'+esc(Array.isArray(g.weights)?g.weights.join(","):"")+'"></div>'+
+'<div><button class="act alt" onclick="gamePause(\''+esc(name)+'\',true,this)">Pause</button><br>'+
+'<button class="act good" onclick="gamePause(\''+esc(name)+'\',false,this)">Resume</button><br>'+
+'<button class="act" onclick="gameWeights(\''+esc(name)+'\',this)">Save weights</button></div></div>'}).join("")||'<pre>'+esc(JSON.stringify(r,null,1))+'</pre>'}).catch(fail)}
+function gamePause(g,p,btn){busy(btn);api("game_server_set_paused",{game:g,paused:p}).then(function(){done(g+(p?" paused":" resumed"))}).catch(fail)}
+function gameWeights(g,btn){var w=$("gw-"+g).value.split(",").map(function(x){return Number(x.trim())}).filter(function(x){return !isNaN(x)});
+busy(btn);api("game_server_set_weights",{game:g,weights:w}).then(function(){done("Weights saved")}).catch(fail)}
+
+/* ---------- MONEY ---------- */
+function money(){$("content").innerHTML=
+card("🫘 Beans requests","Approve = 1:1 Diamond, Reject = Beans ফেরত।",'<div id="beansList">Loading…</div>')+
+card("🧾 Payment orders","",'<div id="payList">Loading…</div>')+
+card("💎 Diamond stats","",'<div id="dStats">Loading…</div>');
+api("list_diamond_requests",{status:"pending"}).then(function(r){var rows=r.requests||r.rows||[];
+$("beansList").innerHTML=rows.map(function(x,i){return '<div class="item"><div class="grow"><div class="name">'+esc(x.display_name||x.name||"")+' · ID '+esc(x.rox_id||"")+'</div><div class="small">🫘 '+fmt(x.amount||x.beans_amount)+' · '+esc(x.created_at||"")+'</div></div>'+
+'<div><button class="act good" onclick="beansDo(\''+x.id+'\',true,this)">Approve</button><br><button class="act danger" onclick="beansDo(\''+x.id+'\',false,this)">Reject</button></div></div>'}).join("")||'<p class="muted">No pending requests.</p>'}).catch(fail);
+api("list_payment_orders",{status:"all"}).then(function(r){var rows=r.orders||r.rows||[];
+$("payList").innerHTML=rows.slice(0,30).map(function(x){return '<div class="item"><div class="grow"><div class="name">'+esc(x.display_name||x.name||"")+'</div><div class="small">'+esc(JSON.stringify(x))+'</div></div></div>'}).join("")||'<p class="muted">No orders.</p>'}).catch(function(e){$("payList").textContent=e.message});
+api("diamond_stats",{}).then(function(r){$("dStats").innerHTML='<pre>'+esc(JSON.stringify(r,null,1))+'</pre>'}).catch(function(e){$("dStats").textContent=e.message})}
+function beansDo(id,ok,btn){confirmDo(ok?"Approve Beans request?":"Reject Beans request?",function(){busy(btn);
+api(ok?"approve_diamond_request":"reject_diamond_request",{id:id}).then(function(){done(ok?"Approved":"Rejected");money()}).catch(fail)})}
+
+/* ---------- ROOMS & NOTICE ---------- */
+function rooms(){$("content").innerHTML=
+card("📢 Official Notice (ROX Notice)","সব ইউজারের কাছে যাবে।",'<label>Title</label><input id="nTitle"><label>Message</label><textarea id="nBody" rows="4"></textarea>'+
+'<button class="act" onclick="sendNotice(this)">Send to all users</button>')+
+card("📢 Room Notice","Room ID খালি = সব রুম।",'<label>Room ID (empty = all)</label><input id="rnRoom"><label>Title</label><input id="rnTitle"><label>Message</label><textarea id="rnBody" rows="3"></textarea>'+
+'<button class="act" onclick="sendRoomNotice(this)">Send Room Notice</button>')+
+card("🖼 Room Backgrounds","Free / price বদলাও, অন-অফ, ডিলিট। নতুন বানাতে Owner Panel।",'<div id="bgList">Loading…</div>');
+api("list_room_backgrounds_admin",{}).then(function(r){var rows=r.backgrounds||r.rows||[];
+$("bgList").innerHTML=rows.map(function(b){return '<div class="item">'+(b.image_url||b.asset_url?'<img src="'+esc(b.image_url||b.asset_url)+'">':'<img>')+
+'<div class="grow"><div class="name">'+esc(b.name)+'</div><div class="small">'+(Number(b.price)>0?"💎 "+fmt(b.price):"Free")+(b.is_active===false?" · OFF":"")+'</div>'+
+'<input type="number" id="bgp-'+b.id+'" value="'+esc(b.price||0)+'" style="margin-top:6px"></div>'+
+'<div><button class="act alt" onclick="saveBg(\''+b.id+'\',this)">Save price</button><br>'+
+'<button class="act danger" onclick="delBg(\''+b.id+'\',\''+esc(b.name)+'\')">Delete</button></div></div>'}).join("")||'<p class="muted">No backgrounds.</p>'}).catch(fail)}
+function sendNotice(btn){if(!$("nTitle").value.trim()||!$("nBody").value.trim()){toast("Title + message দাও",1);return}
+confirmDo("Send notice to ALL users?",function(){busy(btn);api("send_official_notice",{title:$("nTitle").value.trim(),body:$("nBody").value.trim()}).then(function(){done("Notice sent")}).catch(fail)})}
+function sendRoomNotice(btn){if(!$("rnBody").value.trim()){toast("Message দাও",1);return}busy(btn);
+rpc("post_room_notice",{p_room_id:$("rnRoom").value.trim()||null,p_title:$("rnTitle").value.trim(),p_body:$("rnBody").value.trim(),p_kind:"official_room",p_target_user:null})
+.then(function(){done("Room notice sent")}).catch(fail)}
+function saveBg(id,btn){busy(btn);api("update_room_background",{id:id,price:Number($("bgp-"+id).value)}).then(function(){done("Saved");rooms()}).catch(fail)}
+function delBg(id,name){confirmDo("Delete background "+name+"?",function(){api("delete_room_background",{id:id}).then(function(){done("Deleted");rooms()}).catch(fail)})}
+
+/* ---------- ACCESS ---------- */
+function access(){$("content").innerHTML=
+card("👑 Big Group Permission","শুধু permission পাওয়া ID Big Group বানাতে পারবে।",'<label>ROX / Special ID</label><input id="bgId">'+
+'<button class="act good" onclick="bgPerm(true,this)">Give permission</button><button class="act danger" onclick="bgPerm(false,this)">Remove</button><div id="bgPermList"></div>')+
+card("🤝 Referrals","কে কতজন ইউজার এনেছে।",'<div id="refList">Loading…</div>')+
+card("🧑‍💼 Manager","Allocation, Gmail, password।",'<div id="mgrBox">Loading…</div>'+
+'<label>Manager ROX ID</label><input id="mgrId"><label>Allocate Diamond</label><input id="mgrAmt" type="number"><label>Days (empty = unlimited)</label><input id="mgrDays" type="number">'+
+'<button class="act" onclick="mgrAlloc(this)">Allocate</button><button class="act danger" onclick="mgrRevoke(this)">Take back</button>'+
+'<label>Manager Gmail</label><input id="mgrGmail"><button class="act alt" onclick="mgrGmailSave(this)">Save Gmail</button>'+
+'<label>Manager password (new)</label><input id="mgrPw" type="password"><button class="act alt" onclick="mgrPwSave(this)">Set manager password</button>')+
+card("💎 Partner Diamond Limit","Partner কত Diamond দিতে পারবে। খালি সেভ = unlimited।",'<div id="plBox">Loading…</div>'+
+'<label>Limit</label><input id="plAmt" type="number"><button class="act" onclick="plSave(this)">Save limit</button>')+
+card("🔐 Shared people","",'<div id="sharedList">Loading…</div>');
+api("list_big_group_permissions",{}).then(function(r){$("bgPermList").innerHTML="<h3>Permitted ("+(r.permissions||[]).length+")</h3>"+
+(r.permissions||[]).map(function(p){return '<div class="item"><div class="grow"><div class="name">'+esc(p.display_name||p.name||"")+'</div><div class="small">ID '+esc(p.special_id||p.rox_id||"")+'</div></div></div>'}).join("")}).catch(function(){});
+api("list_referrals",{}).then(function(r){var rows=r.summary||r.referrals||[];
+$("refList").innerHTML=(Array.isArray(rows)?rows:[]).map(function(x){return '<div class="item"><div class="grow"><div class="name">'+esc(x.referrer_name||x.name||"")+' · ID '+esc(x.referrer_rox_id||x.rox_id||"")+'</div><div class="small">Brought: '+fmt(x.total||x.count||0)+' users</div></div></div>'}).join("")||'<pre>'+esc(JSON.stringify(r,null,1))+'</pre>'}).catch(fail);
+api("manager_overview",{}).then(function(r){$("mgrBox").innerHTML='<pre>'+esc(JSON.stringify(r.managers||r,null,1))+'</pre>'}).catch(function(e){$("mgrBox").textContent=e.message});
+api("get_partner_diamond_limit",{}).then(function(r){$("plBox").innerHTML='<pre>'+esc(JSON.stringify(r,null,1))+'</pre>'}).catch(function(e){$("plBox").textContent=e.message});
+api("list_shared",{}).then(function(r){var rows=r.shared||r.users||[];
+$("sharedList").innerHTML=rows.map(function(u){return '<div class="item"><div class="grow"><div class="name">'+esc(u.name||"")+'</div><div class="small">'+esc((u.roles||[]).join(", "))+'</div></div>'+
+'<button class="act danger" onclick="revokeShared(\''+u.user_id+'\',this)">Remove</button></div>'}).join("")||'<p class="muted">Nobody shared.</p>'}).catch(function(e){$("sharedList").textContent=e.message})}
+function bgPerm(on,btn){var id=$("bgId").value.trim();if(!id){toast("ID দাও",1);return}busy(btn);
+api("set_big_group_permission",{target:id,permitted:on}).then(function(){done("Big Group "+(on?"ON":"OFF"));access()}).catch(fail)}
+function mgrAlloc(btn){busy(btn);api("allocate_manager_coins",{rox_id:$("mgrId").value.trim(),amount:Number($("mgrAmt").value),days:$("mgrDays").value?Number($("mgrDays").value):null,unlimited:!$("mgrDays").value,idempotency_key:"sysm-"+Date.now()}).then(function(){done("Allocated")}).catch(fail)}
+function mgrRevoke(btn){busy(btn);api("revoke_manager_coins",{rox_id:$("mgrId").value.trim(),amount:Number($("mgrAmt").value)}).then(function(){done("Taken back")}).catch(fail)}
+function mgrGmailSave(btn){busy(btn);api("set_manager_email",{manager_email:$("mgrGmail").value.trim()}).then(function(){done("Gmail saved")}).catch(fail)}
+function mgrPwSave(btn){busy(btn);api("set_manager_password",{new_password:$("mgrPw").value}).then(function(){done("Manager password set")}).catch(fail)}
+function plSave(btn){busy(btn);var v=$("plAmt").value;api("set_partner_diamond_limit",{limit_amount:v?Number(v):null}).then(function(){done("Limit saved");access()}).catch(fail)}
+function revokeShared(id,btn){confirmDo("Remove this person's access?",function(){busy(btn);api("revoke_shared",{user_id:id}).then(function(){done("Removed");access()}).catch(fail)})}
+
+/* ---------- REPORTS & DELETED ---------- */
+function reports(){$("content").innerHTML=
+card("🚩 User Reports","",'<div id="repList">Loading…</div>')+
+card("🗑 Deleted Items","Restore করো, বা সবার কাছ থেকে সরাও।",'<div id="delList">Loading…</div>');
+api("list_reports",{status:"open"}).then(function(r){var rows=r.reports||r.rows||[];
+$("repList").innerHTML=rows.map(function(x){return '<div class="item"><div class="grow"><div class="name">'+esc(x.reason||x.title||"Report")+'</div><div class="small">'+esc(JSON.stringify(x))+'</div></div>'+
+'<div><button class="act good" onclick="repDo(\''+x.id+'\',\'resolved\',this)">Resolved</button><br><button class="act alt" onclick="repDo(\''+x.id+'\',\'dismissed\',this)">Dismiss</button></div></div>'}).join("")||'<p class="muted">No open reports.</p>'}).catch(fail);
+api("list_deleted_items",{}).then(function(r){var rows=r.items||r.rows||[];
+$("delList").innerHTML=rows.map(function(x){return '<div class="item"><div class="grow"><div class="name">'+esc(x.name||"")+'</div><div class="small">'+esc(x.kind||"")+' · holders '+fmt((x.holders||[]).length)+'</div></div>'+
+'<div><button class="act good" onclick="delDo(\''+esc(x.kind)+'\',\''+x.id+'\',true,this)">Restore</button><br>'+
+'<button class="act danger" onclick="delDo(\''+esc(x.kind)+'\',\''+x.id+'\',false,this)">Remove from all</button></div></div>'}).join("")||'<p class="muted">Nothing deleted.</p>'}).catch(fail)}
+function repDo(id,st,btn){busy(btn);api("resolve_report",{id:id,status:st}).then(function(){done(st);reports()}).catch(fail)}
+function delDo(kind,id,restore,btn){confirmDo(restore?"Restore this item?":"Remove from ALL users?",function(){busy(btn);
+api(restore?"restore_deleted_item":"remove_deleted_item_from_all",{kind:kind,item_id:id}).then(function(){done("Done");reports()}).catch(fail)})}
+
+/* ---------- SETTINGS ---------- */
+function settings(){$("content").innerHTML=
+card("⚙️ Settings","Password বদলালে partner/shared সবাই logout হয়ে যাবে — নতুন password দিয়ে আবার ঢুকতে হবে।",
+'<label>Current password</label><input id="curPw" type="password"><label>New password</label><input id="newPw" type="password">'+
+'<button class="act" onclick="changePw(this)">Change panel password</button>'+
+'<hr><button class="act alt" onclick="copyLink()">📋 Copy ROX System link</button>'+
+'<button class="act danger" onclick="logout()">Logout this phone</button>'+
+'<p class="muted">Page: '+esc(location.origin+location.pathname)+'</p>')+
+card("ℹ️ What is where","<b>Fix User</b> = এক ইউজারের সব সমস্যা · <b>Gifts &amp; Items</b> = দাম/Store/দেওয়া · <b>Badges</b> = verify + badge · <b>Games</b> = pause/RTP · <b>Money</b> = Beans/payment · <b>Rooms</b> = notice/background · <b>Access</b> = Big Group/referral/manager/partner limit · <b>Reports</b> = report + deleted ফেরত। নতুন ছবি/ভিডিও আইটেম বানানো Animation Panel-এ।","")}
+function changePw(btn){confirmDo("Change password? Partner will be logged out.",function(){busy(btn);
+api("set_admin_password",{new_password:$("newPw").value,current_password:$("curPw").value}).then(function(){done("Password changed")}).catch(fail)})}
+function copyLink(){var u=location.origin+location.pathname+"?v=1";
+if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){done("Link copied")});else toast(u)}
+function logout(){try{localStorage.removeItem("rox_panel_auth");sessionStorage.removeItem("rox_admin_unlock")}catch(e){}
+token=null;unlockToken=null;showLogin()}
+</script></body></html>
